@@ -410,8 +410,8 @@ for V in spacelist
             W1 = V1 ⊗ V2 ⊗ V3
             W2 = (V4 ⊗ V5)'
             for T in (Float64, ComplexF64)
-                t1 = randisometry(JLMatrix{T}, W1, W2)
-                t2 = randisometry(JLMatrix{T}, W2 ← W2)
+                t1 = adapt(JLArray{T}, randisometry(T, W1, W2))
+                t2 = adapt(JLArray{T}, randisometry(T, W2 ← W2))
                 @test isisometric(t1)
                 @test isunitary(t2)
                 P = t1 * t1'
