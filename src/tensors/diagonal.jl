@@ -228,14 +228,14 @@ function permute(
             f = only(fusiontrees(codomain(d), c))
             (f′, _), coeff = permute((f, f), (p₁, p₂))
             c′ = f′.coupled
-            scale!(block(d′, c′), b, coeff)
+            scale!(diagview(block(d′, c′)), diagview(b), coeff)
         end
     else
         for src in fusionblocks(d)
             dst, U = permute(src, (p₁, p₂))
             c = only(fusiontrees(src))[1].coupled
             c′ = only(fusiontrees(dst))[1].coupled
-            scale!(block(d′, c′), block(d, c), only(U))
+            scale!(diagview(block(d′, c′)), diagview(block(d, c)), only(U))
         end
     end
     return d′
@@ -257,14 +257,14 @@ function LinearAlgebra.transpose(
             f = only(fusiontrees(codomain(d), c))
             (f′, _), coeff = transpose((f, f), (p₁, p₂))
             c′ = f′.coupled
-            scale!(block(d′, c′), b, coeff)
+            scale!(diagview(block(d′, c′)), diagview(b), coeff)
         end
     else
         for src in fusionblocks(d)
             dst, U = transpose(src, (p₁, p₂))
             c = only(fusiontrees(src))[1].coupled
             c′ = only(fusiontrees(dst))[1].coupled
-            scale!(block(d′, c′), block(d, c), only(U))
+            scale!(diagview(block(d′, c′)), diagview(block(d, c)), only(U))
         end
     end
     return d′
