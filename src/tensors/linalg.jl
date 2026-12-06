@@ -370,12 +370,12 @@ const DenseBlockIterator = Union{
         iterC::DenseBlockIterator, iterA::DenseBlockIterator, iterB::DenseBlockIterator, α, β
     )
     for (c, C) in iterC
-        A = _findblock(iterA, c)
-        B = _findblock(iterB, c)
-        if isnothing(A) || isnothing(B)
-            β != one(β) && rmul!(C, β)
-        else
+        foundA, A = _findblock(iterA, c)
+        foundB, B = _findblock(iterB, c)
+        if foundA && foundB
             mul!(C, A, B, α, β)
+        else
+            β != one(β) && rmul!(C, β)
         end
     end
     return nothing
