@@ -50,9 +50,9 @@ function Base.getindex(iter::BlockIterator{typeof(adjoint)}, c::Sector)
     return adjoint(Base.getindex(iter.structure, c))
 end
 
-function _findblock(iter::BlockIterator{typeof(adjoint)}, c::Sector)
-    b = _findblock(iter.structure, c)
-    return isnothing(b) ? nothing : adjoint(b)
+@inline function _findblock(iter::BlockIterator{typeof(adjoint)}, c::Sector)
+    found, b = _findblock(iter.structure, c)
+    return found, adjoint(b)
 end
 
 function Base.summary(io::IO, b::BlockIterator{typeof(adjoint)})

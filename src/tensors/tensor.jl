@@ -465,8 +465,8 @@ end
 #-------------------------------------------------
 function block(t::TensorMap, c::Sector)
     sectortype(t) === typeof(c) || throw(SectorMismatch())
-    b = _findblock(blocks(t), c)
-    isnothing(b) || return b
+    found, b = _findblock(blocks(t), c)
+    found && return b
     # if c is not a key, at least one of the two dimensions will be zero:
     # it then does not matter where exactly we construct a view in `t.data`,
     # as it will have length zero anyway
@@ -496,17 +496,18 @@ function Base.iterate(iter::BlockIterator{<:DenseVector}, state...)
     return c => _blockview(iter.t, location), newstate
 end
 
-# the block of sector `c`, or `nothing` if there is none
-function _findblock(iter::BlockIterator{<:DenseVector}, c::Sector)
+# `(true, block)` for a sector `c` that has a block, `(false, empty block)` otherwise: the result type
+# does not depend on `found`, so it is never boxed
+@inline function _findblock(iter::BlockIterator{<:DenseVector}, c::Sector)
     found, token = gettoken(iter.structure, c)
-    return found ? _blockview(iter.t, gettokenvalue(iter.structure, token)) : nothing
+    location = found ? gettokenvalue(iter.structure, token) : ((0, 0), 1:0)
+    return found, _blockview(iter.t, location)
 end
 
 function Base.getindex(iter::BlockIterator{<:DenseVector}, c::Sector)
     keytype(iter.structure) === typeof(c) || throw(SectorMismatch())
-    b = _findblock(iter, c)
     # without the spaces, the size of a missing block is not known; use `block(t, c)` for that
-    return isnothing(b) ? _blockview(iter.t, ((0, 0), 1:0)) : b
+    return last(_findblock(iter, c))
 end
 
 function Base.summary(io::IO, b::BlockIterator{<:DenseVector})
