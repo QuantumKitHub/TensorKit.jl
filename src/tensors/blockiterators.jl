@@ -1,9 +1,12 @@
 """
-    struct BlockIterator{T<:AbstractTensorMap,S}
+    struct BlockIterator{T,S}
 
-Iterator over the blocks of type `T`, possibly holding some pre-computed data of type `S`
+Iterator over the blocks of a tensor, holding the object `t::T` the blocks are taken from and
+possibly some pre-computed data of type `S`. For a `TensorMap`, `t` is its data vector, such that
+the iterator does not depend on the spaces or the number of indices; for an adjoint tensor, `t` is
+`adjoint` and the pre-computed data is the iterator over the blocks of its parent.
 """
-struct BlockIterator{T <: AbstractTensorMap, S}
+struct BlockIterator{T, S}
     t::T
     structure::S
 end
@@ -13,45 +16,6 @@ Base.IteratorEltype(::BlockIterator) = Base.HasEltype()
 Base.eltype(::Type{<:BlockIterator{T}}) where {T} = Pair{sectortype(T), blocktype(T)}
 Base.length(iter::BlockIterator) = length(iter.structure)
 Base.isdone(iter::BlockIterator, state...) = Base.isdone(iter.structure, state...)
-
-# Internal: like `blocks`, but for `TensorMap` and its adjoint the iterator type only depends on the
-# storage and the block structure, not on the spaces or the number of indices, so that loops over the
-# blocks (e.g. in `mul!`) are compiled once per storage type rather than per tensor type.
-_blockviews(t::AbstractTensorMap) = blocks(t)
-
-# views of the blocks in `data`, at the locations `structure` gives (sector => (size, range))
-struct BlockViews{A, S}
-    data::A
-    structure::S
-end
-function Base.iterate(iter::BlockViews, state...)
-    next = iterate(pairs(iter.structure), state...)
-    isnothing(next) && return next
-    (c, (sz, r)), newstate = next
-    return c => reshape(view(iter.data, r), sz), newstate
-end
-
-struct AdjointBlocks{B}
-    parent::B
-end
-function Base.iterate(iter::AdjointBlocks, state...)
-    next = iterate(iter.parent, state...)
-    isnothing(next) && return next
-    (c, b), newstate = next
-    return c => adjoint(b), newstate
-end
-
-# the block of sector `c`, or `nothing` if there is none
-function _findblock(iter::BlockViews, c::Sector)
-    found, token = gettoken(iter.structure, c)
-    found || return nothing
-    sz, r = gettokenvalue(iter.structure, token)
-    return reshape(view(iter.data, r), sz)
-end
-function _findblock(iter::AdjointBlocks{<:BlockViews}, c::Sector)
-    b = _findblock(iter.parent, c)
-    return isnothing(b) ? nothing : adjoint(b)
-end
 
 # TODO: fast-path when structures are the same?
 # TODO: implement scheduler

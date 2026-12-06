@@ -356,15 +356,18 @@ function LinearAlgebra.mul!(
     α, β = _blasscalar(α), _blasscalar(β)
 
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        _mul_blocks!(_blockviews(tC), _blockviews(tA), _blockviews(tB), α, β)
+        _mul_blocks!(blocks(tC), blocks(tA), blocks(tB), α, β)
     end
     return tC
 end
 
-# function barrier: compiled per block type rather than per tensor type
-const BlockViewIterator = Union{BlockViews, AdjointBlocks{<:BlockViews}}
+# function barrier: the blocks of a `TensorMap` (or its adjoint) do not depend on its spaces or
+# number of indices, so this is compiled per block type rather than per tensor type
+const DenseBlockIterator = Union{
+    BlockIterator{<:DenseVector}, BlockIterator{typeof(adjoint), <:BlockIterator{<:DenseVector}},
+}
 @noinline function _mul_blocks!(
-        iterC::BlockViewIterator, iterA::BlockViewIterator, iterB::BlockViewIterator, α, β
+        iterC::DenseBlockIterator, iterA::DenseBlockIterator, iterB::DenseBlockIterator, α, β
     )
     for (c, C) in iterC
         A = _findblock(iterA, c)
