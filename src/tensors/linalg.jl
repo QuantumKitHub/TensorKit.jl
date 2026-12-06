@@ -356,41 +356,60 @@ function LinearAlgebra.mul!(
     α, β = _blasscalar(α), _blasscalar(β)
 
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        iterC = blocks(tC)
-        iterA = blocks(tA)
-        iterB = blocks(tB)
-        nextA = iterate(iterA)
-        nextB = iterate(iterB)
-        nextC = iterate(iterC)
-        while !isnothing(nextC)
-            (cC, C), stateC = nextC
-            if !isnothing(nextA) && !isnothing(nextB)
-                (cA, A), stateA = nextA
-                (cB, B), stateB = nextB
-                if cA == cC && cB == cC
-                    mul!(C, A, B, α, β)
-                    nextA = iterate(iterA, stateA)
-                    nextB = iterate(iterB, stateB)
-                    nextC = iterate(iterC, stateC)
-                elseif cA < cC
-                    nextA = iterate(iterA, stateA)
-                elseif cB < cC
-                    nextB = iterate(iterB, stateB)
-                else
-                    if β != one(β)
-                        rmul!(C, β)
-                    end
-                    nextC = iterate(iterC, stateC)
-                end
+        _mul_blocks!(_blockviews(tC), _blockviews(tA), _blockviews(tB), α, β)
+    end
+    return tC
+end
+
+# function barrier: compiled per block type rather than per tensor type
+const BlockViewIterator = Union{BlockViews, AdjointBlocks{<:BlockViews}}
+@noinline function _mul_blocks!(
+        iterC::BlockViewIterator, iterA::BlockViewIterator, iterB::BlockViewIterator, α, β
+    )
+    for (c, C) in iterC
+        A = _findblock(iterA, c)
+        B = _findblock(iterB, c)
+        if isnothing(A) || isnothing(B)
+            β != one(β) && rmul!(C, β)
+        else
+            mul!(C, A, B, α, β)
+        end
+    end
+    return nothing
+end
+# other block iterators are merged by their sorted sectors
+@noinline function _mul_blocks!(iterC, iterA, iterB, α, β)
+    nextA = iterate(iterA)
+    nextB = iterate(iterB)
+    nextC = iterate(iterC)
+    while !isnothing(nextC)
+        (cC, C), stateC = nextC
+        if !isnothing(nextA) && !isnothing(nextB)
+            (cA, A), stateA = nextA
+            (cB, B), stateB = nextB
+            if cA == cC && cB == cC
+                mul!(C, A, B, α, β)
+                nextA = iterate(iterA, stateA)
+                nextB = iterate(iterB, stateB)
+                nextC = iterate(iterC, stateC)
+            elseif cA < cC
+                nextA = iterate(iterA, stateA)
+            elseif cB < cC
+                nextB = iterate(iterB, stateB)
             else
                 if β != one(β)
                     rmul!(C, β)
                 end
                 nextC = iterate(iterC, stateC)
             end
+        else
+            if β != one(β)
+                rmul!(C, β)
+            end
+            nextC = iterate(iterC, stateC)
         end
     end
-    return tC
+    return nothing
 end
 
 # TODO: consider spawning threads for different blocks, support backends
