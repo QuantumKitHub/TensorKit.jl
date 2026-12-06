@@ -29,6 +29,7 @@ storagetype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N
 block(t::AdjointTensorMap, s::Sector) = block(parent(t), s)'
 
 blocks(t::AdjointTensorMap) = BlockIterator(t, blocks(parent(t)))
+_blockviews(t::AdjointTensorMap) = AdjointBlocks(_blockviews(parent(t)))
 
 function blocktype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N₂, TT}
     return Base.promote_op(adjoint, blocktype(TT))
