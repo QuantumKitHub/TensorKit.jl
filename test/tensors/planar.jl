@@ -444,4 +444,14 @@ end
         @planar D2[i; j] := B[i; k] * C[k; j] + A[i; j]
         @test D1 ≈ D2
     end
+    @testset "Issue 622" begin
+        for V in (SU2Space(1 // 2 => 1), Vect[FermionParity](0 => 1, 1 => 1))
+            A = randn(T, V ⊗ V ← V ⊗ V)
+            @plansor C1[-1 -2; -3 -4] := A[1 2; -3 -4] * τ'[-1 -2; 1 2]
+            @plansor C2[-1 -2; -3 -4] := τ'[-1 -2; 1 2] * A[1 2; -3 -4]
+            @planar C3[-1 -2; -3 -4] := τ'[-1 -2; 1 2] * A[1 2; -3 -4]
+            @test C1 ≈ C2 ≈ C3
+        end
+        @test_throws ArgumentError TensorKit._plansor(:(C[-1 -2; -3 -4] := τ[-1 -2; -3 -4]))
+    end
 end
