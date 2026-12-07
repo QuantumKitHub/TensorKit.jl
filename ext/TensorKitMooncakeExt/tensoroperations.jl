@@ -11,8 +11,8 @@
     Tuple{
         typeof(TensorKit.blas_contract!),
         AbstractTensorMap,
-        AbstractTensorMap, Index2Tuple,
-        AbstractTensorMap, Index2Tuple,
+        AbstractTensorMap, Index2Tuple, Bool,
+        AbstractTensorMap, Index2Tuple, Bool,
         Index2Tuple,
         Number, Number,
         Any, Any,
@@ -22,8 +22,8 @@
 function Mooncake.rrule!!(
         ::CoDual{typeof(TensorKit.blas_contract!)},
         C_ΔC::CoDual{<:AbstractTensorMap},
-        A_ΔA::CoDual{<:AbstractTensorMap}, pA_ΔpA::CoDual{<:Index2Tuple},
-        B_ΔB::CoDual{<:AbstractTensorMap}, pB_ΔpB::CoDual{<:Index2Tuple},
+        A_ΔA::CoDual{<:AbstractTensorMap}, pA_ΔpA::CoDual{<:Index2Tuple}, conjA_ΔconjA::CoDual{Bool},
+        B_ΔB::CoDual{<:AbstractTensorMap}, pB_ΔpB::CoDual{<:Index2Tuple}, conjB_ΔconjB::CoDual{Bool},
         pAB_ΔpAB::CoDual{<:Index2Tuple},
         α_Δα::CoDual{<:Number}, β_Δβ::CoDual{<:Number},
         backend_Δbackend::CoDual, allocator_Δallocator::CoDual
@@ -31,17 +31,18 @@ function Mooncake.rrule!!(
     # prepare arguments
     (C, ΔC), (A, ΔA), (B, ΔB) = arrayify.((C_ΔC, A_ΔA, B_ΔB))
     pA, pB, pAB = primal.((pA_ΔpA, pB_ΔpB, pAB_ΔpAB))
+    conjA, conjB = primal.((conjA_ΔconjA, conjB_ΔconjB))
     α, β = primal.((α_Δα, β_Δβ))
     backend, allocator = primal.((backend_Δbackend, allocator_Δallocator))
 
     # primal call
     C_cache = copy(C)
     AB = if _needs_tangent(α)
-        AB = TO.tensorcontract(A, pA, false, B, pB, false, pAB, One(), backend, allocator)
+        AB = TO.tensorcontract(A, pA, conjA, B, pB, conjB, pAB, One(), backend, allocator)
         add!(C, AB, α, β)
         AB
     else
-        TensorKit.blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
+        TensorKit.blas_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
         nothing
     end
 
@@ -49,18 +50,18 @@ function Mooncake.rrule!!(
         copy!(C, C_cache)
 
         ΔAr = TensorKit.blas_contract_pullback_ΔA!(
-            ΔA, ΔC, A, pA, B, pB, pAB, α, backend, allocator
+            ΔA, ΔC, A, pA, conjA, B, pB, conjB, pAB, α, backend, allocator
         ) # this typically returns NoRData()
         ΔBr = TensorKit.blas_contract_pullback_ΔB!(
-            ΔB, ΔC, A, pA, B, pB, pAB, α, backend, allocator
+            ΔB, ΔC, A, pA, conjA, B, pB, conjB, pAB, α, backend, allocator
         ) # this typically returns NoRData()
         Δαr = pullback_dα(α, ΔC, AB)
         Δβr = pullback_dβ(β, ΔC, C)
         ΔCr = pullback_dC!(ΔC, β) # this typically returns NoRData()
 
         return NoRData(), NoRData(),
-            NoRData(), NoRData(),
-            NoRData(), NoRData(),
+            NoRData(), NoRData(), NoRData(),
+            NoRData(), NoRData(), NoRData(),
             NoRData(),
             Δαr, Δβr,
             NoRData(), NoRData()
@@ -72,8 +73,8 @@ end
 function Mooncake.frule!!(
         ::Dual{typeof(TensorKit.blas_contract!)},
         C_ΔC::Dual{<:AbstractTensorMap},
-        A_ΔA::Dual{<:AbstractTensorMap}, pA_ΔpA::Dual{<:Index2Tuple},
-        B_ΔB::Dual{<:AbstractTensorMap}, pB_ΔpB::Dual{<:Index2Tuple},
+        A_ΔA::Dual{<:AbstractTensorMap}, pA_ΔpA::Dual{<:Index2Tuple}, conjA_ΔconjA::Dual{Bool},
+        B_ΔB::Dual{<:AbstractTensorMap}, pB_ΔpB::Dual{<:Index2Tuple}, conjB_ΔconjB::Dual{Bool},
         pAB_ΔpAB::Dual{<:Index2Tuple},
         α_Δα::Dual{<:Number}, β_Δβ::Dual{<:Number},
         backend_Δbackend::Dual, allocator_Δallocator::Dual
@@ -81,6 +82,7 @@ function Mooncake.frule!!(
     # prepare arguments
     (C, ΔC), (A, ΔA), (B, ΔB) = arrayify.((C_ΔC, A_ΔA, B_ΔB))
     pA, pB, pAB = primal.((pA_ΔpA, pB_ΔpB, pAB_ΔpAB))
+    conjA, conjB = primal.((conjA_ΔconjA, conjB_ΔconjB))
     α, Δα = extract(α_Δα)
     β, Δβ = extract(β_Δβ)
     backend, allocator = primal.((backend_Δbackend, allocator_Δallocator))
@@ -91,11 +93,11 @@ function Mooncake.frule!!(
         add!(ΔC, C, Δβ, β)
     end
     if !isa(Δα, NoTangent)
-        TensorKit.blas_contract!(ΔC, A, pA, B, pB, pAB, Δα, One(), backend, allocator)
+        TensorKit.blas_contract!(ΔC, A, pA, conjA, B, pB, conjB, pAB, Δα, One(), backend, allocator)
     end
-    TensorKit.blas_contract!(ΔC, ΔA, pA, B, pB, pAB, α, One(), backend, allocator)
-    TensorKit.blas_contract!(ΔC, A, pA, ΔB, pB, pAB, α, One(), backend, allocator)
-    TensorKit.blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
+    TensorKit.blas_contract!(ΔC, ΔA, pA, conjA, B, pB, conjB, pAB, α, One(), backend, allocator)
+    TensorKit.blas_contract!(ΔC, A, pA, conjA, ΔB, pB, conjB, pAB, α, One(), backend, allocator)
+    TensorKit.blas_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
     return C_ΔC
 end
 

@@ -14,8 +14,10 @@ function EnzymeRules.augmented_primal(
         C::Annotation{<:AbstractTensorMap},
         A::Annotation{<:AbstractTensorMap},
         pA::Const{<:Index2Tuple},
+        conjA::Const{Bool},
         B::Annotation{<:AbstractTensorMap},
         pB::Const{<:Index2Tuple},
+        conjB::Const{Bool},
         pAB::Const{<:Index2Tuple},
         α::Annotation{<:Number},
         β::Annotation{<:Number},
@@ -25,14 +27,14 @@ function EnzymeRules.augmented_primal(
     Ccache = isa(β, Const) || is_inactive(config, C) ? nothing : copy(C.val)
     A_needs_cache = EnzymeRules.overwritten(config)[3] && !(typeof(B) <: Const) && !(typeof(C) <: Const) && !is_inactive(config, A)
     Acache = A_needs_cache ? copy(A.val) : nothing
-    B_needs_cache = EnzymeRules.overwritten(config)[5] && !(typeof(A) <: Const) && !(typeof(C) <: Const) && !is_inactive(config, B)
+    B_needs_cache = EnzymeRules.overwritten(config)[6] && !(typeof(A) <: Const) && !(typeof(C) <: Const) && !is_inactive(config, B)
     Bcache = B_needs_cache ? copy(B.val) : nothing
     AB = if !isa(α, Const)
-        AB = TO.tensorcontract(A.val, pA.val, false, B.val, pB.val, false, pAB.val, One(), backend.val, allocator.val)
+        AB = TO.tensorcontract(A.val, pA.val, conjA.val, B.val, pB.val, conjB.val, pAB.val, One(), backend.val, allocator.val)
         add!(C.val, AB, α.val, β.val)
         AB
     else
-        TensorKit.blas_contract!(C.val, A.val, pA.val, B.val, pB.val, pAB.val, α.val, β.val, backend.val, allocator.val)
+        TensorKit.blas_contract!(C.val, A.val, pA.val, conjA.val, B.val, pB.val, conjB.val, pAB.val, α.val, β.val, backend.val, allocator.val)
         nothing
     end
     primal = EnzymeRules.needs_primal(config) ? C.val : nothing
@@ -49,8 +51,10 @@ function EnzymeRules.reverse(
         C::Annotation{<:AbstractTensorMap},
         A::Annotation{<:AbstractTensorMap},
         pA::Const{<:Index2Tuple},
+        conjA::Const{Bool},
         B::Annotation{<:AbstractTensorMap},
         pB::Const{<:Index2Tuple},
+        conjB::Const{Bool},
         pAB::Const{<:Index2Tuple},
         α::Annotation{<:Number},
         β::Annotation{<:Number},
@@ -67,16 +71,16 @@ function EnzymeRules.reverse(
 
     if !is_inactive(config, A) && !is_inactive(config, C)
         TensorKit.blas_contract_pullback_ΔA!(
-            A.dval, C.dval, Aval, pA.val, Bval, pB.val, pAB.val, α.val, backend.val, allocator.val
+            A.dval, C.dval, Aval, pA.val, conjA.val, Bval, pB.val, conjB.val, pAB.val, α.val, backend.val, allocator.val
         ) # this typically returns nothing
     end
     if !is_inactive(config, B) && !is_inactive(config, C)
         TensorKit.blas_contract_pullback_ΔB!(
-            B.dval, C.dval, Aval, pA.val, Bval, pB.val, pAB.val, α.val, backend.val, allocator.val
+            B.dval, C.dval, Aval, pA.val, conjA.val, Bval, pB.val, conjB.val, pAB.val, α.val, backend.val, allocator.val
         ) # this typically returns nothing
     end
     !is_inactive(config, C) && pullback_dC!(C.dval, β.val) # this typically returns nothing
-    return nothing, nothing, nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
+    return nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
 end
 
 function EnzymeRules.forward(
@@ -86,8 +90,10 @@ function EnzymeRules.forward(
         C::Annotation{<:AbstractTensorMap},
         A::Annotation{<:AbstractTensorMap},
         pA::Annotation{<:Index2Tuple},
+        conjA::Const{Bool},
         B::Annotation{<:AbstractTensorMap},
         pB::Annotation{<:Index2Tuple},
+        conjB::Const{Bool},
         pAB::Annotation{<:Index2Tuple},
         α::Annotation{<:Number},
         β::Annotation{<:Number},
@@ -101,11 +107,11 @@ function EnzymeRules.forward(
         else
             add!(C.dval, C.val, β.dval, β.val)
         end
-        !isa(α, Const) && TensorKit.blas_contract!(C.dval, A.val, pA.val, B.val, pB.val, pAB.val, α.dval, One(), backend.val, allocator.val)
-        !isa(A, Const) && TensorKit.blas_contract!(C.dval, A.dval, pA.val, B.val, pB.val, pAB.val, α.val, One(), backend.val, allocator.val)
-        !isa(B, Const) && TensorKit.blas_contract!(C.dval, A.val, pA.val, B.dval, pB.val, pAB.val, α.val, One(), backend.val, allocator.val)
+        !isa(α, Const) && TensorKit.blas_contract!(C.dval, A.val, pA.val, conjA.val, B.val, pB.val, conjB.val, pAB.val, α.dval, One(), backend.val, allocator.val)
+        !isa(A, Const) && TensorKit.blas_contract!(C.dval, A.dval, pA.val, conjA.val, B.val, pB.val, conjB.val, pAB.val, α.val, One(), backend.val, allocator.val)
+        !isa(B, Const) && TensorKit.blas_contract!(C.dval, A.val, pA.val, conjA.val, B.dval, pB.val, conjB.val, pAB.val, α.val, One(), backend.val, allocator.val)
     end
-    TensorKit.blas_contract!(C.val, A.val, pA.val, B.val, pB.val, pAB.val, α.val, β.val, backend.val, allocator.val)
+    TensorKit.blas_contract!(C.val, A.val, pA.val, conjA.val, B.val, pB.val, conjB.val, pAB.val, α.val, β.val, backend.val, allocator.val)
     if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
         return C
     elseif EnzymeRules.needs_primal(config)

@@ -37,101 +37,103 @@ eltypes = (Float64, ComplexF64)
             α = randn(T)
             β = randn(T)
             V2_conj = prod(conj, V2; init = one(V[1]))
-            A = randn(T, permute(V1 ← V2, ipA))
-            B = randn(T, permute(V2 ← V3, ipB))
-            C = randn!(
-                TensorOperations.tensoralloc_contract(
-                    T, A, pA, false, B, pB, false, pAB, Val(false)
+            for conjA in (false, true), conjB in (false, true)
+                A = randn(T, permute(V1 ← (conjA ? V2_conj : V2), ipA))
+                B = randn(T, permute((conjB ? V2_conj : V2) ← V3, ipB))
+                C = randn!(
+                    TensorOperations.tensoralloc_contract(
+                        T, A, pA, conjA, B, pB, conjB, pAB, Val(false)
+                    )
                 )
-            )
 
-            αβs = is_ci ? (((α, Active), (β, Active)),) : Iterators.product(((One(), Const), (α, Const), (α, Active)), ((Zero(), Const), (β, Const), (β, Active)))
-            for (α_, β_) in αβs
-                EnzymeTestUtils.test_reverse(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    α_, β_,
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! reverse α $α_ β $β_",
-                )
-            end
-            αβs = is_ci ? (((α, Duplicated), (β, Duplicated)),) : Iterators.product(((One(), Const), (α, Const), (α, Duplicated)), ((Zero(), Const), (β, Const), (β, Duplicated)))
-            for (α_, β_) in αβs
-                EnzymeTestUtils.test_forward(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    α_, β_,
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! forward α $α_ β $β_",
-                )
-            end
-            if !(T <: Real) && !is_ci
-                EnzymeTestUtils.test_reverse(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! reverse real(α) real(β)",
-                )
-                EnzymeTestUtils.test_reverse(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (real(A), Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! reverse real(A) real(α) real(β)",
-                )
-                EnzymeTestUtils.test_reverse(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (real(B), Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! reverse real(B) real(α) real(β)",
-                )
-                EnzymeTestUtils.test_forward(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! forward real(α) real(β)",
-                )
-                EnzymeTestUtils.test_forward(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (real(A), Duplicated), (pA, Const),
-                    (B, Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! forward real(A) real(α) real(β)",
-                )
-                EnzymeTestUtils.test_forward(
-                    TensorKit.blas_contract!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const),
-                    (real(B), Duplicated), (pB, Const), (pAB, Const),
-                    (real(α), Active), (real(β), Active),
-                    (TensorOperations.DefaultBackend(), Const),
-                    (TensorOperations.DefaultAllocator(), Const);
-                    atol, rtol,
-                    testset_name = "blas_contract! forward real(B) real(α) real(β)",
-                )
+                αβs = is_ci ? (((α, Active), (β, Active)),) : Iterators.product(((One(), Const), (α, Const), (α, Active)), ((Zero(), Const), (β, Const), (β, Active)))
+                for (α_, β_) in αβs
+                    EnzymeTestUtils.test_reverse(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        α_, β_,
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB reverse α $α_ β $β_",
+                    )
+                end
+                αβs = is_ci ? (((α, Duplicated), (β, Duplicated)),) : Iterators.product(((One(), Const), (α, Const), (α, Duplicated)), ((Zero(), Const), (β, Const), (β, Duplicated)))
+                for (α_, β_) in αβs
+                    EnzymeTestUtils.test_forward(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        α_, β_,
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB forward α $α_ β $β_",
+                    )
+                end
+                if !(T <: Real) && !is_ci
+                    EnzymeTestUtils.test_reverse(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB reverse real(α) real(β)",
+                    )
+                    EnzymeTestUtils.test_reverse(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (real(A), Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB reverse real(A) real(α) real(β)",
+                    )
+                    EnzymeTestUtils.test_reverse(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (real(B), Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB reverse real(B) real(α) real(β)",
+                    )
+                    EnzymeTestUtils.test_forward(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB forward real(α) real(β)",
+                    )
+                    EnzymeTestUtils.test_forward(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (real(A), Duplicated), (pA, Const), (conjA, Const),
+                        (B, Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB forward real(A) real(α) real(β)",
+                    )
+                    EnzymeTestUtils.test_forward(
+                        TensorKit.blas_contract!, Duplicated,
+                        (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                        (real(B), Duplicated), (pB, Const), (conjB, Const), (pAB, Const),
+                        (real(α), Active), (real(β), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! conj $conjA $conjB forward real(B) real(α) real(β)",
+                    )
+                end
             end
         end
     end

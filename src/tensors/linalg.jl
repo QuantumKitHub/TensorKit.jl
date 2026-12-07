@@ -376,6 +376,33 @@ end
     return nothing
 end
 
+# `tC = β * tC + α * opA(A) * opB(B)`, with the blocks of `A` and `B` given by `_blocklookup`, where
+# `op` is `adjoint` if `adjA` (`adjB`) is set: the flags are values, such that this is compiled once
+# for all four combinations
+function _mul_adj!(tC::TensorMap, A::BlockIterator, adjA::Bool, B::BlockIterator, adjB::Bool, α, β)
+    α, β = _blasscalar(α), _blasscalar(β)
+    _mul_blocks!(blocks(tC), A, adjA, B, adjB, α, β)
+    return tC
+end
+# other tensor types keep their own `mul!` methods; their adjoints are already applied
+_mul_adj!(tC, tA, ::Bool, tB, ::Bool, α, β) = mul!(tC, tA, tB, α, β)
+@noinline function _mul_blocks!(iterC, A, adjA::Bool, B, adjB::Bool, α, β)
+    for (c, C) in iterC
+        foundA, bA = _findblock(A, c)
+        foundB, bB = _findblock(B, c)
+        if foundA && foundB
+            if adjA
+                adjB ? mul!(C, bA', bB', α, β) : mul!(C, bA', bB, α, β)
+            else
+                adjB ? mul!(C, bA, bB', α, β) : mul!(C, bA, bB, α, β)
+            end
+        elseif β != one(β)
+            rmul!(C, β)
+        end
+    end
+    return nothing
+end
+
 # what `_mul_blocks!` looks up the blocks of `A` and `B` in
 _blocklookup(t::AbstractTensorMap) = t
 _blocklookup(t::Union{TensorMap, AdjointTensorMap{<:Any, <:Any, <:Any, <:Any, <:TensorMap}}) = blocks(t)
