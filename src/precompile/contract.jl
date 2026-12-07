@@ -47,8 +47,9 @@ function _precompile_contract(V, ::Type{T}, ::Val{N}, symmetric_braiding) where 
     planarcontract!(C, A, pA, B, pB, pAB, One(), Zero(), backend, allocator)
 
     if symmetric_braiding
-        TO.tensorcontract!(C, A, pA, false, B, pB, false, pAB, α, β, backend, allocator)
-        TO.tensorcontract!(C, A, pA, false, B, pB, false, pAB, One(), Zero(), backend, allocator)
+        # the flags as `@tensor` emits them
+        TO.tensorcontract!(C, A, pA, Val(false), B, pB, Val(false), pAB, α, β, backend, allocator)
+        TO.tensorcontract!(C, A, pA, Val(false), B, pB, Val(false), pAB, One(), Zero(), backend, allocator)
     end
     return nothing
 end
