@@ -28,37 +28,10 @@ storagetype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N
 #----------------------
 block(t::AdjointTensorMap, s::Sector) = block(parent(t), s)'
 
-blocks(t::AdjointTensorMap) = BlockIterator(adjoint, blocks(parent(t)))
+blocks(t::AdjointTensorMap) = AdjointBlockIterator(blocks(parent(t)))
 
 function blocktype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N₂, TT}
     return Base.promote_op(adjoint, blocktype(TT))
-end
-
-function Base.eltype(::Type{<:BlockIterator{typeof(adjoint), B}}) where {B}
-    P = eltype(B)
-    return Pair{fieldtype(P, :first), Base.promote_op(adjoint, fieldtype(P, :second))}
-end
-
-function Base.iterate(iter::BlockIterator{typeof(adjoint)}, state...)
-    next = iterate(iter.structure, state...)
-    isnothing(next) && return next
-    (c, b), newstate = next
-    return c => adjoint(b), newstate
-end
-
-function Base.getindex(iter::BlockIterator{typeof(adjoint)}, c::Sector)
-    return adjoint(Base.getindex(iter.structure, c))
-end
-
-@inline function _findblock(iter::BlockIterator{typeof(adjoint)}, c::Sector)
-    found, b = _findblock(iter.structure, c)
-    return found, adjoint(b)
-end
-
-function Base.summary(io::IO, b::BlockIterator{typeof(adjoint)})
-    print(io, "adjoint of ")
-    summary(io, b.structure)
-    return nothing
 end
 
 Base.@propagate_inbounds function subblock(t::AdjointTensorMap, (f₁, f₂)::Tuple{FusionTree, FusionTree})
