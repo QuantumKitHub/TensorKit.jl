@@ -59,6 +59,20 @@ function ChainRulesCore.rrule(
     return C′, pullback
 end
 
+# conjugation flags as emitted by `@tensor`
+function ChainRulesCore.rrule(
+        ::typeof(TensorOperations.tensorcontract!),
+        C::AbstractTensorMap,
+        A::AbstractTensorMap, pA::Index2Tuple, ::Val{conjA},
+        B::AbstractTensorMap, pB::Index2Tuple, ::Val{conjB},
+        pAB::Index2Tuple,
+        α::Number, β::Number, ba...
+    ) where {conjA, conjB}
+    return ChainRulesCore.rrule(
+        TensorOperations.tensorcontract!, C, A, pA, conjA, B, pB, conjB, pAB, α, β, ba...
+    )
+end
+
 function ChainRulesCore.rrule(
         ::typeof(TensorOperations.tensorcontract!),
         C::AbstractTensorMap,
