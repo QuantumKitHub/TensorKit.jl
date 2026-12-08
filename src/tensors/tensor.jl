@@ -501,14 +501,19 @@ function Base.iterate(iter::BlockIterator{<:DenseVector}, state...)
 end
 
 hasblock(iter::BlockIterator{<:DenseVector}, c::Sector) = haskey(iter.structure, c)
+Dictionaries.gettoken(iter::BlockIterator{<:DenseVector}, c::Sector) = gettoken(iter.structure, c)
+function Dictionaries.gettokenvalue(iter::BlockIterator{<:DenseVector}, token)
+    sz, r = gettokenvalue(iter.structure, token)
+    return reshape(view(iter.t, r), sz)
+end
 
 function Base.getindex(iter::BlockIterator{<:DenseVector}, c::Sector)
     keytype(iter.structure) === typeof(c) || throw(SectorMismatch())
-    found, token = gettoken(iter.structure, c)
+    found, token = gettoken(iter, c)
+    found && return gettokenvalue(iter, token)
     # without the spaces, the size of a missing block is not known: it is returned as a 0×0 block,
     # use `block(t, c)` for one of the right size
-    sz, r = found ? gettokenvalue(iter.structure, token) : ((0, 0), 1:0)
-    return reshape(view(iter.t, r), sz)
+    return reshape(view(iter.t, 1:0), (0, 0))
 end
 
 function Base.summary(io::IO, b::BlockIterator{<:DenseVector})

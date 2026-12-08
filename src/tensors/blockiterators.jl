@@ -29,6 +29,12 @@ end
 Base.getindex(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = block(iter.t, c)
 hasblock(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter.t, c)
 
+# Block iterators also support the token interface of Dictionaries.jl: `gettoken(iter, c)` returns
+# whether there is a block `c` and a token, from which `gettokenvalue(iter, token)` retrieves the
+# block without looking up the sector again. By default, the token is the sector itself.
+Dictionaries.gettoken(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter, c), c
+Dictionaries.gettokenvalue(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = iter[c]
+
 """
     struct AdjointBlockIterator{I}
 
@@ -56,6 +62,8 @@ function Base.iterate(iter::AdjointBlockIterator, state...)
 end
 Base.getindex(iter::AdjointBlockIterator, c::Sector) = adjoint(iter.parent[c])
 hasblock(iter::AdjointBlockIterator, c::Sector) = hasblock(iter.parent, c)
+Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
+Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 
 # TODO: fast-path when structures are the same?
 # TODO: implement scheduler

@@ -363,11 +363,14 @@ end
 
 # function barrier: the block iterator of a `TensorMap` (or its adjoint) does not depend on its
 # spaces or number of indices, so this is compiled per block type rather than per tensor type
-# TODO: look up each block once, with `gettoken` and `gettokenvalue`, rather than hashing twice
+# the blocks are looked up with `gettoken` and `gettokenvalue`, such that each sector is looked up
+# once, and a block is only constructed if both `A` and `B` have it
 @noinline function _mul_blocks!(iterC, iterA, iterB, α, β)
     for (c, C) in iterC
-        if hasblock(iterA, c) && hasblock(iterB, c)
-            mul!(C, iterA[c], iterB[c], α, β)
+        foundA, tokenA = gettoken(iterA, c)
+        foundB, tokenB = gettoken(iterB, c)
+        if foundA && foundB
+            mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
         elseif β != one(β)
             rmul!(C, β)
         end

@@ -186,6 +186,15 @@ function Base.getindex(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
 end
 
 hasblock(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector) = haskey(iter.structure, c)
+# the block structure is a `SectorDict`, with sorted keys: the token is the position of the sector
+function Dictionaries.gettoken(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
+    cs = keys(iter.structure)
+    i = searchsortedfirst(cs, c)
+    return (i <= length(cs) && isequal(cs[i], c)), i
+end
+function Dictionaries.gettokenvalue(iter::BlockIterator{<:DiagonalTensorMap}, i::Int)
+    return Diagonal(view(iter.t.data, values(iter.structure)[i]))
+end
 
 # Indexing and getting and setting the data at the subblock level
 #-----------------------------------------------------------------
