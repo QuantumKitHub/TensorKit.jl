@@ -18,7 +18,7 @@ When making changes to this project, please update the "Unreleased" section with
 
 When releasing a new version, move the "Unreleased" changes to a new version section with the release date.
 
-## [Unreleased](https://github.com/QuantumKitHub/TensorKit.jl/compare/v0.17.4...HEAD)
+## [Unreleased](https://github.com/QuantumKitHub/TensorKit.jl/compare/v0.17.5...HEAD)
 
 ### Added
 
@@ -33,6 +33,17 @@ When releasing a new version, move the "Unreleased" changes to a new version sec
 ### Performance
 
 - The fusion tree pairs of a `UniqueTreeTransformer` are transformed on up to `get_num_manipulation_threads()` tasks, as the fusion tree blocks of a `GenericTreeTransformer` already were, which speeds up the construction of the index manipulations of abelian tensors with many fusion tree pairs ([#632](https://github.com/QuantumKitHub/TensorKit.jl/pull/632))
+
+## [0.17.5](https://github.com/QuantumKitHub/TensorKit.jl/compare/v0.17.4...v0.17.5) - 2026-12-08
+
+### Added
+
+- ChainRules `rrule` for `normalize` of an `AbstractTensorMap` (2-norm only), such that Zygote no longer traces into the specialized `normalize` of GPU-backed tensors ([#637](https://github.com/QuantumKitHub/TensorKit.jl/pull/637))
+
+### Fixed
+
+- `@plansor` with the adjoint braiding tensor `τ'` as its first input tensor, which threw an `UndefVarError`; `τ` as the only input now throws an `ArgumentError` ([#640](https://github.com/QuantumKitHub/TensorKit.jl/pull/640))
+- `recouplingmatrix` is marked inactive for Enzyme ([#635](https://github.com/QuantumKitHub/TensorKit.jl/pull/635))
 
 ## [0.17.4](https://github.com/QuantumKitHub/TensorKit.jl/compare/v0.17.3...v0.17.4) - 2026-11-23
 
