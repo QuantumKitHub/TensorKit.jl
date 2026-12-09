@@ -31,7 +31,7 @@ if get(ENV, "BUILDKITE", "false") == "true"
 end
 
 # ChainRules / Mooncake / Enzyme: skip on Julia prerelease builds and on macOS CI
-if !isempty(VERSION.prerelease) || (get(ENV, "CI", false) == true && Sys.isapple())
+if !isempty(VERSION.prerelease) || (get(ENV, "CI", "false") == "true" && Sys.isapple())
     filter!(!startswith("chainrules") ∘ first, testsuite)
     filter!(!startswith("mooncake") ∘ first, testsuite)
     filter!(!startswith("enzyme") ∘ first, testsuite)
