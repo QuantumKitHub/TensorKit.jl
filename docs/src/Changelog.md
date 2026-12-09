@@ -32,6 +32,8 @@ When releasing a new version, move the "Unreleased" changes to a new version sec
 
 ### Performance
 
+- The fusion tree pairs of a `UniqueTreeTransformer` are transformed on up to `get_num_manipulation_threads()` tasks, as the fusion tree blocks of a `GenericTreeTransformer` already were, which speeds up the construction of the index manipulations of abelian tensors with many fusion tree pairs ([#632](https://github.com/QuantumKitHub/TensorKit.jl/pull/632))
+
 ## [0.17.5](https://github.com/QuantumKitHub/TensorKit.jl/compare/v0.17.4...v0.17.5) - 2026-12-08
 
 ### Added
