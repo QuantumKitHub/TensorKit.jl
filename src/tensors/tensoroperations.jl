@@ -131,23 +131,11 @@ function TO.tensorcontract!(
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
-    if conjA && conjB
-        A′ = A'
-        pA′ = adjointtensorindices(A, pA)
-        B′ = B'
-        pB′ = adjointtensorindices(B, pB)
-        contract!(C, A′, pA′, B′, pB′, pAB′, α, β, backend, allocator)
-    elseif conjA
-        A′ = A'
-        pA′ = adjointtensorindices(A, pA)
-        contract!(C, A′, pA′, B, pB, pAB′, α, β, backend, allocator)
-    elseif conjB
-        B′ = B'
-        pB′ = adjointtensorindices(B, pB)
-        contract!(C, A, pA, B′, pB′, pAB′, α, β, backend, allocator)
-    else
-        contract!(C, A, pA, B, pB, pAB′, α, β, backend, allocator)
-    end
+    # adjoints are absorbed into the conjugation flags, which are passed down as values, such that
+    # the contraction is compiled once for all four combinations
+    A′, pA′, _, conjA′ = _unwrap_source(A, pA, nothing, conjA)
+    B′, pB′, _, conjB′ = _unwrap_source(B, pB, nothing, conjB)
+    contract!(C, A′, pA′, conjA′, B′, pB′, conjB′, pAB′, α, β, backend, allocator)
     return C
 end
 
@@ -321,6 +309,18 @@ function contract!(
         pAB::Index2Tuple, α::Number, β::Number,
         backend, allocator
     )
+    A′, pA′, _, conjA = _unwrap_source(A, pA, nothing, false)
+    B′, pB′, _, conjB = _unwrap_source(B, pB, nothing, false)
+    return contract!(C, A′, pA′, conjA, B′, pB′, conjB, pAB, α, β, backend, allocator)
+end
+# as above, with `conjA ? conj(A) : A` and `conjB ? conj(B) : B`, as in `TO.tensorcontract!`
+function contract!(
+        C::AbstractTensorMap,
+        A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
+        B::AbstractTensorMap, pB::Index2Tuple, conjB::Bool,
+        pAB::Index2Tuple, α::Number, β::Number,
+        backend, allocator
+    )
     length(pA[2]) == length(pB[1]) ||
         throw(IndexError("number of contracted indices does not match"))
 
@@ -334,24 +334,24 @@ function contract!(
         dA, dB, dC = dim(A), dim(B), dim(C)
 
         # keep order A en B, check possibilities for cind
-        memcost1 = _contract_memcost(dA, dB, dC, C, A, pA′, B, pB′, pAB)
-        memcost2 = _contract_memcost(dA, dB, dC, C, A, pA″, B, pB″, pAB)
+        memcost1 = _contract_memcost(dA, dB, dC, C, A, pA′, conjA, B, pB′, conjB, pAB)
+        memcost2 = _contract_memcost(dA, dB, dC, C, A, pA″, conjA, B, pB″, conjB, pAB)
 
         # reverse order A en B, check possibilities for cind
-        memcost3 = _contract_memcost(dB, dA, dC, C, B, reverse(pB′), A, reverse(pA′), pAB′)
-        memcost4 = _contract_memcost(dB, dA, dC, C, B, reverse(pB″), A, reverse(pA″), pAB′)
+        memcost3 = _contract_memcost(dB, dA, dC, C, B, reverse(pB′), conjB, A, reverse(pA′), conjA, pAB′)
+        memcost4 = _contract_memcost(dB, dA, dC, C, B, reverse(pB″), conjB, A, reverse(pA″), conjA, pAB′)
 
         return if min(memcost1, memcost2) <= min(memcost3, memcost4)
             if memcost1 <= memcost2
-                return blas_contract!(C, A, pA′, B, pB′, pAB, α, β, backend, allocator)
+                return blas_contract!(C, A, pA′, conjA, B, pB′, conjB, pAB, α, β, backend, allocator)
             else
-                return blas_contract!(C, A, pA″, B, pB″, pAB, α, β, backend, allocator)
+                return blas_contract!(C, A, pA″, conjA, B, pB″, conjB, pAB, α, β, backend, allocator)
             end
         else
             if memcost3 <= memcost4
-                return blas_contract!(C, B, reverse(pB′), A, reverse(pA′), pAB′, α, β, backend, allocator)
+                return blas_contract!(C, B, reverse(pB′), conjB, A, reverse(pA′), conjA, pAB′, α, β, backend, allocator)
             else
-                return blas_contract!(C, B, reverse(pB″), A, reverse(pA″), pAB′, α, β, backend, allocator)
+                return blas_contract!(C, B, reverse(pB″), conjB, A, reverse(pA″), conjA, pAB′, α, β, backend, allocator)
             end
         end
     end
@@ -376,11 +376,17 @@ end
     return pA′, pB′, pA″, pB″, pAB′
 end
 
-function _contract_memcost(dimA, dimB, dimC, C, A, pA, B, pB, pAB)
+function _contract_memcost(dimA, dimB, dimC, C, A, pA, conjA, B, pB, conjB, pAB)
     ipAB = TO.oindABinC(pAB, pA, pB)
-    return dimA * (!TO.isblascontractable(A, pA) || scalartype(A) !== scalartype(C)) +
-        dimB * (!TO.isblascontractable(B, pB) || scalartype(B) !== scalartype(C)) +
+    return dimA * !_isblascontractable(C, A, pA, conjA) + dimB * !_isblascontractable(C, B, pB, conjB) +
         dimC * !TO.isblasdestination(C, ipAB)
+end
+
+# whether `conjA ? conj(A) : A`, permuted by `pA`, can be multiplied into `C` without a copy: for
+# `conj(A)`, it is then the adjoint of a permutation of `A` that shares its data
+function _isblascontractable(C, A, pA, conjA::Bool)
+    scalartype(A) === scalartype(C) || return false
+    return conjA ? TO.isblascontractable(A, (pA[2], pA[1])) : TO.isblascontractable(A, pA)
 end
 
 function TO.isblascontractable(A::AbstractTensorMap, pA::Index2Tuple)
@@ -392,14 +398,19 @@ end
 
 # `tdst = twist(permute(tsrc, p), twistmask)`, with the twist folded into the coefficients of the permutation
 function permute_twist!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, twistmask, backend, allocator)
-    tsrc′, p′, _, conjsrc = _unwrap_source(tsrc, p, nothing, false)
-    return _braid!(tdst, tsrc′, p′, conjsrc, allind(tsrc′), twistmask, One(), Zero(), backend, allocator)
+    return permute_twist!(tdst, tsrc, p, false, twistmask, backend, allocator)
+end
+function permute_twist!(
+        tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, conjsrc::Bool, twistmask, backend, allocator
+    )
+    tsrc′, p′, _, conjsrc′ = _unwrap_source(tsrc, p, nothing, conjsrc)
+    return _braid!(tdst, tsrc′, p′, conjsrc′, allind(tsrc′), twistmask, One(), Zero(), backend, allocator)
 end
 
 # fermionic contractions need a twist of the contracted legs of either `A` or `B`:
 # twist the one that is copied anyway, or the smallest if neither or both are copied
-function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
-    twists = map(isdual ∘ Base.Fix1(space, B), pB[1])
+function contraction_twistmasks(A, pA, B, pB, conjB::Bool, copyA, copyB)
+    twists = map(i -> isdual(conjB ? dual(space(B, i)) : space(B, i)), pB[1])
     notwistA, notwistB = map(Returns(false), linearize(pA)), map(Returns(false), linearize(pB))
     (BraidingStyle(sectortype(B)) isa Fermionic && any(twists)) || return notwistA, notwistB
     twistA = copyA ⊻ copyB ? copyA : dim(A) < dim(B)
@@ -414,50 +425,67 @@ function blas_contract!(
         pAB::Index2Tuple, α, β,
         backend, allocator
     )
+    A′, pA′, _, conjA = _unwrap_source(A, pA, nothing, false)
+    B′, pB′, _, conjB = _unwrap_source(B, pB, nothing, false)
+    return blas_contract!(C, A′, pA′, conjA, B′, pB′, conjB, pAB, α, β, backend, allocator)
+end
+function blas_contract!(
+        C::AbstractTensorMap,
+        A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
+        B::AbstractTensorMap, pB::Index2Tuple, conjB::Bool,
+        pAB::Index2Tuple, α, β,
+        backend, allocator
+    )
     bstyle = BraidingStyle(sectortype(C))
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
     TC = scalartype(C)
 
     # check which tensors have to be permuted/copied
-    copyA = !(TO.isblascontractable(A, pA) && scalartype(A) === TC)
-    copyB = !(TO.isblascontractable(B, pB) && scalartype(B) === TC)
+    copyA = !_isblascontractable(C, A, pA, conjA)
+    copyB = !_isblascontractable(C, B, pB, conjB)
 
-    twistmaskA, twistmaskB = contraction_twistmasks(A, pA, B, pB, copyA, copyB)
+    twistmaskA, twistmaskB = contraction_twistmasks(A, pA, B, pB, conjB, copyA, copyB)
     copyA |= any(twistmaskA)
     copyB |= any(twistmaskB)
 
+    # with only `TensorMap`s, `mul!` is replaced by its block loop, which takes the adjoints as flags
+    blockwise = Val(C isa TensorMap && A isa TensorMap && B isa TensorMap)
+
     cp = TO.allocator_checkpoint!(allocator)
-    # Bring A in the correct form for BLAS contraction
+    # Bring A in the correct form for BLAS contraction: a copy, or a permutation of `A` that shares its
+    # data, which enters as its adjoint for `conj(A)`
     if copyA
-        Anew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, false, Val(true), allocator)
-        permute_twist!(Anew, A, pA, twistmaskA, backend, allocator)
+        Anew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, conjA, Val(true), allocator)
+        permute_twist!(Anew, A, pA, conjA, twistmaskA, backend, allocator)
+        opA, adjA = _muloperand(Anew, false, blockwise)
     else
-        Anew = permute(A, pA)
+        opA, adjA = conjA ? _muloperand(permute(A, (pA[2], pA[1])), true, blockwise) :
+            _muloperand(permute(A, pA), false, blockwise)
     end
-    pAnew = (codomainind(Anew), domainind(Anew))
 
     # Bring B in the correct form for BLAS contraction
     if copyB
-        Bnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, false, Val(true), allocator)
-        permute_twist!(Bnew, B, pB, twistmaskB, backend, allocator)
+        Bnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, conjB, Val(true), allocator)
+        permute_twist!(Bnew, B, pB, conjB, twistmaskB, backend, allocator)
+        opB, adjB = _muloperand(Bnew, false, blockwise)
     else
-        Bnew = permute(B, pB)
+        opB, adjB = conjB ? _muloperand(permute(B, (pB[2], pB[1])), true, blockwise) :
+            _muloperand(permute(B, pB), false, blockwise)
     end
-    pBnew = (codomainind(Bnew), domainind(Bnew))
 
     # Bring C in the correct form for BLAS contraction
-    ipAB = TO.oindABinC(pAB, pAnew, pBnew)
+    ipAB = TO.oindABinC(pAB, _trivialperm(pA), _trivialperm(pB))
     copyC = !TO.isblasdestination(C, ipAB)
 
     if copyC
         Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
-        mul!(Cnew, Anew, Bnew)
+        _mul_adj!(Cnew, opA, adjA, opB, adjB, true, false)
         TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
         TO.tensorfree!(Cnew, allocator)
     else
         Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
+        _mul_adj!(Cnew, opA, adjA, opB, adjB, α, β)
     end
 
     copyA && TO.tensorfree!(Anew, allocator)
@@ -466,6 +494,14 @@ function blas_contract!(
 
     return C
 end
+
+# the operand of `mul!` and whether it enters as its adjoint: for `TensorMap`s only its blocks, whose
+# type does not depend on the permutation, otherwise the tensor (or its adjoint) itself
+_muloperand(t::TensorMap, adj::Bool, ::Val{true}) = (_blocklookup(t), adj)
+_muloperand(t::AbstractTensorMap, adj::Bool, ::Val) = (adj ? adjoint(t) : t, false)
+
+# the identity permutation of the result of permuting by `p`
+_trivialperm((p₁, p₂)::Index2Tuple) = (ntuple(identity, length(p₁)), ntuple(i -> length(p₁) + i, length(p₂)))
 
 # Scalar implementation
 #-----------------------

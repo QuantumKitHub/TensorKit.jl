@@ -356,42 +356,60 @@ function LinearAlgebra.mul!(
     α, β = _blasscalar(α), _blasscalar(β)
 
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        iterC = blocks(tC)
-        iterA = blocks(tA)
-        iterB = blocks(tB)
-        nextA = iterate(iterA)
-        nextB = iterate(iterB)
-        nextC = iterate(iterC)
-        while !isnothing(nextC)
-            (cC, C), stateC = nextC
-            if !isnothing(nextA) && !isnothing(nextB)
-                (cA, A), stateA = nextA
-                (cB, B), stateB = nextB
-                if cA == cC && cB == cC
-                    mul!(C, A, B, α, β)
-                    nextA = iterate(iterA, stateA)
-                    nextB = iterate(iterB, stateB)
-                    nextC = iterate(iterC, stateC)
-                elseif cA < cC
-                    nextA = iterate(iterA, stateA)
-                elseif cB < cC
-                    nextB = iterate(iterB, stateB)
-                else
-                    if β != one(β)
-                        rmul!(C, β)
-                    end
-                    nextC = iterate(iterC, stateC)
-                end
-            else
-                if β != one(β)
-                    rmul!(C, β)
-                end
-                nextC = iterate(iterC, stateC)
-            end
-        end
+        _mul_blocks!(blocks(tC), _blocklookup(tA), _blocklookup(tB), α, β)
     end
     return tC
 end
+
+# function barrier: the block iterator of a `TensorMap` (or its adjoint) does not depend on its
+# spaces or number of indices, so this is compiled per block type rather than per tensor type
+@noinline function _mul_blocks!(iterC, A, B, α, β)
+    for (c, C) in iterC
+        foundA, bA = _findblock(A, c)
+        foundB, bB = _findblock(B, c)
+        if foundA && foundB
+            mul!(C, bA, bB, α, β)
+        elseif β != one(β)
+            rmul!(C, β)
+        end
+    end
+    return nothing
+end
+
+# `tC = β * tC + α * opA(A) * opB(B)`, with the blocks of `A` and `B` given by `_blocklookup`, where
+# `op` is `adjoint` if `adjA` (`adjB`) is set: the flags are values, such that this is compiled once
+# for all four combinations
+function _mul_adj!(tC::TensorMap, A::BlockIterator, adjA::Bool, B::BlockIterator, adjB::Bool, α, β)
+    α, β = _blasscalar(α), _blasscalar(β)
+    _mul_blocks!(blocks(tC), A, adjA, B, adjB, α, β)
+    return tC
+end
+# other tensor types keep their own `mul!` methods; their adjoints are already applied
+_mul_adj!(tC, tA, ::Bool, tB, ::Bool, α, β) = mul!(tC, tA, tB, α, β)
+@noinline function _mul_blocks!(iterC, A, adjA::Bool, B, adjB::Bool, α, β)
+    for (c, C) in iterC
+        foundA, bA = _findblock(A, c)
+        foundB, bB = _findblock(B, c)
+        if foundA && foundB
+            if adjA
+                adjB ? mul!(C, bA', bB', α, β) : mul!(C, bA', bB, α, β)
+            else
+                adjB ? mul!(C, bA, bB', α, β) : mul!(C, bA, bB, α, β)
+            end
+        elseif β != one(β)
+            rmul!(C, β)
+        end
+    end
+    return nothing
+end
+
+# what `_mul_blocks!` looks up the blocks of `A` and `B` in
+_blocklookup(t::AbstractTensorMap) = t
+_blocklookup(t::Union{TensorMap, AdjointTensorMap{<:Any, <:Any, <:Any, <:Any, <:TensorMap}}) = blocks(t)
+
+# `block(t, c)` is a block of the right size, empty if `t` has no block `c`; `mul!` then only
+# scales the block of `tC`
+_findblock(t::AbstractTensorMap, c::Sector) = true, block(t, c)
 
 # TODO: consider spawning threads for different blocks, support backends
 

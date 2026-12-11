@@ -40,44 +40,46 @@ eltypes = (Float64, ComplexF64)
             β = randn(T)
             V2_conj = prod(conj, V2; init = one(V[1]))
 
-            A = randn(T, permute(V1 ← V2, ipA))
-            B = randn(T, permute(V2 ← V3, ipB))
-            C = randn!(
-                TensorOperations.tensoralloc_contract(
-                    T, A, pA, false, B, pB, false, pAB, Val(false)
+            for conjA in (false, true), conjB in (false, true)
+                A = randn(T, permute(V1 ← (conjA ? V2_conj : V2), ipA))
+                B = randn(T, permute((conjB ? V2_conj : V2) ← V3, ipB))
+                C = randn!(
+                    TensorOperations.tensoralloc_contract(
+                        T, A, pA, conjA, B, pB, conjB, pAB, Val(false)
+                    )
                 )
-            )
-            Mooncake.TestUtils.test_rule(
-                rng, TensorKit.blas_contract!,
-                C, A, pA, B, pB, pAB, One(), Zero(),
-                TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
-                atol, rtol
-            )
-            Mooncake.TestUtils.test_rule(
-                rng, TensorKit.blas_contract!,
-                C, A, pA, B, pB, pAB, α, β,
-                TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
-                atol, rtol
-            )
-            if !(T <: Real)
                 Mooncake.TestUtils.test_rule(
                     rng, TensorKit.blas_contract!,
-                    C, A, pA, B, pB, pAB, real(α), real(β),
+                    C, A, pA, conjA, B, pB, conjB, pAB, One(), Zero(),
                     TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
                     atol, rtol
                 )
                 Mooncake.TestUtils.test_rule(
                     rng, TensorKit.blas_contract!,
-                    C, real(A), pA, B, pB, pAB, real(α), real(β),
+                    C, A, pA, conjA, B, pB, conjB, pAB, α, β,
                     TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
                     atol, rtol
                 )
-                Mooncake.TestUtils.test_rule(
-                    rng, TensorKit.blas_contract!,
-                    C, A, pA, real(B), pB, pAB, real(α), real(β),
-                    TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
-                    atol, rtol
-                )
+                if !(T <: Real)
+                    Mooncake.TestUtils.test_rule(
+                        rng, TensorKit.blas_contract!,
+                        C, A, pA, conjA, B, pB, conjB, pAB, real(α), real(β),
+                        TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
+                        atol, rtol
+                    )
+                    Mooncake.TestUtils.test_rule(
+                        rng, TensorKit.blas_contract!,
+                        C, real(A), pA, conjA, B, pB, conjB, pAB, real(α), real(β),
+                        TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
+                        atol, rtol
+                    )
+                    Mooncake.TestUtils.test_rule(
+                        rng, TensorKit.blas_contract!,
+                        C, A, pA, conjA, real(B), pB, conjB, pAB, real(α), real(β),
+                        TensorOperations.DefaultBackend(), TensorOperations.DefaultAllocator();
+                        atol, rtol
+                    )
+                end
             end
         end
     end

@@ -1,5 +1,7 @@
+# pullbacks of `C = β * C + α * permute(contract(conjA ? conj(A) : A, conjB ? conj(B) : B), pAB)`,
+# as for the `tensorcontract!` rule in the ChainRulesCore extension
 function blas_contract_pullback_ΔA!(
-        ΔA, ΔC, A, pA, B, pB, pAB, α, backend, allocator
+        ΔA, ΔC, A, pA, conjA::Bool, B, pB, conjB::Bool, pAB, α, backend, allocator
     )
     ipAB = invperm(linearize(pAB))
     pΔC = TO.repartition(ipAB, TO.numout(pA))
@@ -14,16 +16,16 @@ function blas_contract_pullback_ΔA!(
 
     project_contract!(
         ΔA,
-        ΔC, pΔC, false,
-        tB, reverse(pB), true,
-        ipA, conj(α), backend, allocator
+        ΔC, pΔC, conjA,
+        tB, reverse(pB), conjA ? conjB : !conjB,
+        ipA, conjA ? α : conj(α), backend, allocator
     )
 
     return nothing
 end
 
 function blas_contract_pullback_ΔB!(
-        ΔB, ΔC, A, pA, B, pB, pAB, α, backend, allocator
+        ΔB, ΔC, A, pA, conjA::Bool, B, pB, conjB::Bool, pAB, α, backend, allocator
     )
     ipAB = invperm(linearize(pAB))
     pΔC = TO.repartition(ipAB, TO.numout(pA))
@@ -39,9 +41,9 @@ function blas_contract_pullback_ΔB!(
 
     project_contract!(
         ΔB,
-        tA, reverse(pA), true,
-        ΔC, pΔC, false,
-        ipB, conj(α), backend, allocator
+        tA, reverse(pA), conjB ? conjA : !conjA,
+        ΔC, pΔC, conjB,
+        ipB, conjB ? α : conj(α), backend, allocator
     )
 
     return nothing

@@ -1,9 +1,12 @@
 """
-    struct BlockIterator{T<:AbstractTensorMap,S}
+    struct BlockIterator{T,S}
 
-Iterator over the blocks of type `T`, possibly holding some pre-computed data of type `S`
+Iterator over the blocks of a tensor, holding the object `t::T` the blocks are taken from and
+possibly some pre-computed data of type `S`. For a `TensorMap`, `t` is its data vector, such that
+the iterator does not depend on the spaces or the number of indices; for an adjoint tensor, `t` is
+`adjoint` and the pre-computed data is the iterator over the blocks of its parent.
 """
-struct BlockIterator{T <: AbstractTensorMap, S}
+struct BlockIterator{T, S}
     t::T
     structure::S
 end
