@@ -116,3 +116,97 @@ function EnzymeRules.forward(
         return nothing
     end
 end
+
+# Without this rule Enzyme differentiates `add_transform!` and chokes on its multithreaded branch
+function EnzymeRules.augmented_primal(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(TO.tensoradd!)},
+        ::Type{RT},
+        C::Annotation{<:AbstractTensorMap},
+        A::Annotation{<:AbstractTensorMap},
+        pA::Const{<:Index2Tuple},
+        conjA::Const{Bool},
+        α::Annotation{<:Number},
+        β::Annotation{<:Number},
+        backend::Annotation,
+        allocator::Annotation
+    ) where {RT}
+    Ccache = isa(β, Const) || is_inactive(config, C) ? nothing : copy(C.val)
+    Ap = if !isa(α, Const)
+        Ap = TO.tensoralloc_add(scalartype(A.val), A.val, pA.val, conjA.val, Val(false))
+        TO.tensoradd!(Ap, A.val, pA.val, conjA.val, One(), Zero(), backend.val, allocator.val)
+        add!(C.val, Ap, α.val, β.val)
+        Ap
+    else
+        TO.tensoradd!(C.val, A.val, pA.val, conjA.val, α.val, β.val, backend.val, allocator.val)
+        nothing
+    end
+    primal = EnzymeRules.needs_primal(config) ? C.val : nothing
+    shadow = EnzymeRules.needs_shadow(config) ? C.dval : nothing
+    return EnzymeRules.AugmentedReturn(primal, shadow, (Ccache, Ap))
+end
+
+function EnzymeRules.reverse(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(TO.tensoradd!)},
+        ::Type{RT},
+        cache,
+        C::Annotation{<:AbstractTensorMap},
+        A::Annotation{<:AbstractTensorMap},
+        pA::Const{<:Index2Tuple},
+        conjA::Const{Bool},
+        α::Annotation{<:Number},
+        β::Annotation{<:Number},
+        backend::Annotation,
+        allocator::Annotation
+    ) where {RT}
+    Cval, Ap = cache
+    Δα = pullback_dα(α, C, Ap)
+    Δβ = pullback_dβ(β, C, Cval)
+    if !is_inactive(config, A) && !is_inactive(config, C)
+        ΔC = C.dval
+        pdA = TO.repartition(invperm(linearize(pA.val)), numout(A.val))
+        TA = VectorInterface.promote_add(ΔC, α.val)
+        ΔAc = TO.tensoralloc_add(TA, ΔC, pdA, conjA.val, Val(false))
+        TO.tensoradd!(ΔAc, ΔC, pdA, conjA.val, conjA.val ? α.val : conj(α.val), Zero(), backend.val, allocator.val)
+        add!(A.dval, scalartype(A.dval) <: Real ? real(ΔAc) : ΔAc)
+    end
+    !is_inactive(config, C) && pullback_dC!(C.dval, β.val)
+    return nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
+end
+
+function EnzymeRules.forward(
+        config::EnzymeRules.FwdConfigWidth{1},
+        func::Const{typeof(TO.tensoradd!)},
+        ::Type{RT},
+        C::Annotation{<:AbstractTensorMap},
+        A::Annotation{<:AbstractTensorMap},
+        pA::Annotation{<:Index2Tuple},
+        conjA::Annotation{Bool},
+        α::Annotation{<:Number},
+        β::Annotation{<:Number},
+        backend::Annotation,
+        allocator::Annotation
+    ) where {RT}
+    # ΔC′ = ΔC*β + C*Δβ + op(A)*Δα + op(ΔA)*α
+    ba = (backend.val, allocator.val)
+    if !isa(C, Const)
+        if isa(β, Const)
+            scale!(C.dval, β.val)
+        else
+            add!(C.dval, C.val, β.dval, β.val)
+        end
+        !isa(α, Const) && TO.tensoradd!(C.dval, A.val, pA.val, conjA.val, α.dval, One(), ba...)
+        !isa(A, Const) && TO.tensoradd!(C.dval, A.dval, pA.val, conjA.val, α.val, One(), ba...)
+    end
+    TO.tensoradd!(C.val, A.val, pA.val, conjA.val, α.val, β.val, ba...)
+    if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
+        return C
+    elseif EnzymeRules.needs_primal(config)
+        return C.val
+    elseif EnzymeRules.needs_shadow(config)
+        return C.dval
+    else
+        return nothing
+    end
+end

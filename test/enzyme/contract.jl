@@ -134,5 +134,25 @@ eltypes = (Float64, ComplexF64)
                 )
             end
         end
+        symmetricbraiding && @timedtestset "tensoradd!" begin
+            A = randn(T, V[1] ⊗ V[2] ← (V[3] ⊗ V[4] ⊗ V[5])')
+            ba = ((TensorOperations.DefaultBackend(), Const), (TensorOperations.DefaultAllocator(), Const))
+            pA = randindextuple(numind(A))
+            for conjA in (false, true)
+                C = randn!(TensorOperations.tensoralloc_add(T, A, pA, conjA, Val(false)))
+                EnzymeTestUtils.test_reverse(
+                    TensorOperations.tensoradd!, Duplicated,
+                    (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                    (randn(T), Active), (randn(T), Active), ba...;
+                    atol, rtol, testset_name = "tensoradd! reverse conjA = $conjA"
+                )
+                EnzymeTestUtils.test_forward(
+                    TensorOperations.tensoradd!, Duplicated,
+                    (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                    (randn(T), Duplicated), (randn(T), Duplicated), ba...;
+                    atol, rtol, testset_name = "tensoradd! forward conjA = $conjA"
+                )
+            end
+        end
     end
 end
