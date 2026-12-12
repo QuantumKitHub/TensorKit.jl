@@ -28,21 +28,10 @@ storagetype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N
 #----------------------
 block(t::AdjointTensorMap, s::Sector) = block(parent(t), s)'
 
-blocks(t::AdjointTensorMap) = BlockIterator(t, blocks(parent(t)))
+blocks(t::AdjointTensorMap) = AdjointBlockIterator(blocks(parent(t)))
 
 function blocktype(::Type{AdjointTensorMap{T, S, N₁, N₂, TT}}) where {T, S, N₁, N₂, TT}
     return Base.promote_op(adjoint, blocktype(TT))
-end
-
-function Base.iterate(iter::BlockIterator{<:AdjointTensorMap}, state...)
-    next = iterate(iter.structure, state...)
-    isnothing(next) && return next
-    (c, b), newstate = next
-    return c => adjoint(b), newstate
-end
-
-function Base.getindex(iter::BlockIterator{<:AdjointTensorMap}, c::Sector)
-    return adjoint(Base.getindex(iter.structure, c))
 end
 
 Base.@propagate_inbounds function subblock(t::AdjointTensorMap, (f₁, f₂)::Tuple{FusionTree, FusionTree})

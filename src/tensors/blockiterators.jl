@@ -1,9 +1,14 @@
 """
-    struct BlockIterator{T<:AbstractTensorMap,S}
+    struct BlockIterator{T,S}
 
-Iterator over the blocks of type `T`, possibly holding some pre-computed data of type `S`
+Iterator over the blocks of a tensor, holding the object `t::T` the blocks are taken from and
+possibly some pre-computed data of type `S`. By default, `t` is the tensor and `S` its block
+sectors; for a `TensorMap`, `t` is its data vector, such that the iterator does not depend on the
+spaces or the number of indices.
+
+Next to iteration, the blocks can be looked up by sector with `hasblock(iter, c)` and `iter[c]`.
 """
-struct BlockIterator{T <: AbstractTensorMap, S}
+struct BlockIterator{T, S}
     t::T
     structure::S
 end
@@ -13,6 +18,52 @@ Base.IteratorEltype(::BlockIterator) = Base.HasEltype()
 Base.eltype(::Type{<:BlockIterator{T}}) where {T} = Pair{sectortype(T), blocktype(T)}
 Base.length(iter::BlockIterator) = length(iter.structure)
 Base.isdone(iter::BlockIterator, state...) = Base.isdone(iter.structure, state...)
+
+# default: the tensor and its block sectors
+function Base.iterate(iter::BlockIterator{<:AbstractTensorMap}, state...)
+    next = iterate(iter.structure, state...)
+    isnothing(next) && return next
+    c, newstate = next
+    return c => block(iter.t, c), newstate
+end
+Base.getindex(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = block(iter.t, c)
+hasblock(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter.t, c)
+
+# Block iterators also support the token interface of Dictionaries.jl: `gettoken(iter, c)` returns
+# whether there is a block `c` and a token, from which `gettokenvalue(iter, token)` retrieves the
+# block without looking up the sector again. By default, the token is the sector itself.
+Dictionaries.gettoken(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter, c), c
+Dictionaries.gettokenvalue(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = iter[c]
+
+"""
+    struct AdjointBlockIterator{I}
+
+Iterator over the blocks of an adjoint tensor, i.e. the adjoints of the blocks in the iterator
+`parent::I` over the blocks of its parent.
+"""
+struct AdjointBlockIterator{I}
+    parent::I
+end
+
+Base.IteratorSize(::AdjointBlockIterator) = Base.HasLength()
+Base.IteratorEltype(::AdjointBlockIterator) = Base.HasEltype()
+function Base.eltype(::Type{AdjointBlockIterator{I}}) where {I}
+    P = eltype(I)
+    return Pair{fieldtype(P, :first), Base.promote_op(adjoint, fieldtype(P, :second))}
+end
+Base.length(iter::AdjointBlockIterator) = length(iter.parent)
+Base.isdone(iter::AdjointBlockIterator, state...) = Base.isdone(iter.parent, state...)
+
+function Base.iterate(iter::AdjointBlockIterator, state...)
+    next = iterate(iter.parent, state...)
+    isnothing(next) && return next
+    (c, b), newstate = next
+    return c => adjoint(b), newstate
+end
+Base.getindex(iter::AdjointBlockIterator, c::Sector) = adjoint(iter.parent[c])
+hasblock(iter::AdjointBlockIterator, c::Sector) = hasblock(iter.parent, c)
+Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
+Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 
 # TODO: fast-path when structures are the same?
 # TODO: implement scheduler
@@ -97,7 +148,13 @@ function Base.summary(io::IO, b::BlockIterator)
     return nothing
 end
 
-function Base.show(io::IO, mime::MIME"text/plain", b::BlockIterator)
+function Base.summary(io::IO, b::AdjointBlockIterator)
+    print(io, "adjoint of ")
+    summary(io, b.parent)
+    return nothing
+end
+
+function Base.show(io::IO, mime::MIME"text/plain", b::Union{BlockIterator, AdjointBlockIterator})
     summary(io, b)
     println(io, ":")
     (numlines, numcols) = get(io, :displaysize, displaysize(io))::Tuple{Int, Int}
