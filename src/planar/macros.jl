@@ -112,7 +112,10 @@ function _plansor(expr, kwargs...)
     newtensors = TO.getnewtensorobjects(expr)
 
     # find the first non-braiding tensor to determine the braidingstyle
-    targetobj = inputtensors[findfirst(x -> x != :τ, inputtensors)]
+    i = findfirst(x -> _remove_adjoint(x) != :τ, inputtensors)
+    isnothing(i) &&
+        throw(ArgumentError("`@plansor` needs at least one input tensor other than the braiding tensor `τ`"))
+    targetobj = inputtensors[i]
     if !isa(targetobj, Symbol)
         targetsym = gensym(string(targetobj))
         expr = TO.replacetensorobjects(expr) do obj, leftind, rightind

@@ -213,7 +213,8 @@ function has_shared_permute(d::DiagonalTensorMap, (p₁, p₂)::Index2Tuple)
 end
 
 function permute(
-        d::DiagonalTensorMap, (p₁, p₂)::Index2Tuple{1, 1}; copy::Bool = false
+        d::DiagonalTensorMap, (p₁, p₂)::Index2Tuple{1, 1};
+        copy::Bool = false, backend = TO.DefaultBackend(), allocator = TO.DefaultAllocator()
     )
     # special cases handled first
     p₁ === (1,) && p₂ === (2,) && return copy ? Base.copy(d) : d
@@ -242,7 +243,8 @@ function permute(
 end
 
 function LinearAlgebra.transpose(
-        d::DiagonalTensorMap, (p₁, p₂)::Index2Tuple{1, 1}; copy::Bool = false
+        d::DiagonalTensorMap, (p₁, p₂)::Index2Tuple{1, 1};
+        copy::Bool = false, backend = TO.DefaultBackend(), allocator = TO.DefaultAllocator()
     )
     # special cases handled first
     p₁ === (1,) && p₂ === (2,) && return copy ? Base.copy(d) : d
@@ -268,6 +270,16 @@ function LinearAlgebra.transpose(
         end
     end
     return d′
+end
+
+# Random
+# ------
+# only the diagonal is stored, and the blocks are `Diagonal` views that refuse off-diagonal writes
+for randf! in (:rand!, :randn!, :randexp!)
+    @eval function Random.$randf!(rng::Random.AbstractRNG, d::DiagonalTensorMap)
+        Random.$randf!(rng, d.data)
+        return d
+    end
 end
 
 # VectorInterface
