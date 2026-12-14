@@ -356,41 +356,26 @@ function LinearAlgebra.mul!(
     α, β = _blasscalar(α), _blasscalar(β)
 
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        iterC = blocks(tC)
-        iterA = blocks(tA)
-        iterB = blocks(tB)
-        nextA = iterate(iterA)
-        nextB = iterate(iterB)
-        nextC = iterate(iterC)
-        while !isnothing(nextC)
-            (cC, C), stateC = nextC
-            if !isnothing(nextA) && !isnothing(nextB)
-                (cA, A), stateA = nextA
-                (cB, B), stateB = nextB
-                if cA == cC && cB == cC
-                    mul!(C, A, B, α, β)
-                    nextA = iterate(iterA, stateA)
-                    nextB = iterate(iterB, stateB)
-                    nextC = iterate(iterC, stateC)
-                elseif cA < cC
-                    nextA = iterate(iterA, stateA)
-                elseif cB < cC
-                    nextB = iterate(iterB, stateB)
-                else
-                    if β != one(β)
-                        rmul!(C, β)
-                    end
-                    nextC = iterate(iterC, stateC)
-                end
-            else
-                if β != one(β)
-                    rmul!(C, β)
-                end
-                nextC = iterate(iterC, stateC)
-            end
-        end
+        _mul_blocks!(blocks(tC), blocks(tA), blocks(tB), α, β)
     end
     return tC
+end
+
+# function barrier: the block iterator of a `TensorMap` (or its adjoint) does not depend on its
+# spaces or number of indices, so this is compiled per block type rather than per tensor type
+# the blocks are looked up with `gettoken` and `gettokenvalue`, such that each sector is looked up
+# once, and a block is only constructed if both `A` and `B` have it
+@noinline function _mul_blocks!(iterC, iterA, iterB, α, β)
+    for (c, C) in iterC
+        foundA, tokenA = gettoken(iterA, c)
+        foundB, tokenB = gettoken(iterB, c)
+        if foundA && foundB
+            mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
+        elseif β != one(β)
+            rmul!(C, β)
+        end
+    end
+    return nothing
 end
 
 # TODO: consider spawning threads for different blocks, support backends

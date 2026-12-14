@@ -463,35 +463,63 @@ end
 
 # Getting and setting the data at the block level
 #-------------------------------------------------
-block(t::TensorMap, c::Sector) = blocks(t)[c]
+function block(t::TensorMap, c::Sector)
+    sectortype(t) === typeof(c) || throw(SectorMismatch())
+    structure = blockstructure(t)
+    found, token = gettoken(structure, c)
+    if found
+        sz, r = gettokenvalue(structure, token)
+        return reshape(view(t.data, r), sz)
+    else
+        # if c is not a key, at least one of the two dimensions will be zero:
+        # it then does not matter where exactly we construct a view in `t.data`,
+        # as it will have length zero anyway
+        d₁ = blockdim(codomain(t), c)
+        d₂ = blockdim(domain(t), c)
+        return reshape(view(t.data, 1:(d₁ * d₂)), (d₁, d₂))
+    end
+end
 
-blocks(t::TensorMap) = BlockIterator(t, blockstructure(space(t)))
+blocks(t::TensorMap) = BlockIterator(t.data, blockstructure(space(t)))
 
 function blocktype(::Type{TensorMap{T, S, N₁, N₂, A}}) where {T, S, N₁, N₂, A <: Vector{T}}
     return Base.ReshapedArray{T, 2, SubArray{T, 1, A, Tuple{UnitRange{Int}}, true}, Tuple{}}
 end
 
-function Base.iterate(iter::BlockIterator{<:TensorMap}, state...)
+# the iterator over the blocks of a `TensorMap` holds its data vector and its block structure
+# (sector => (size, range)), and not the tensor itself
+function Base.eltype(::Type{<:BlockIterator{A, S}}) where {A <: DenseVector, S}
+    V = Base.promote_op(view, A, UnitRange{Int})
+    return Pair{keytype(S), Base.promote_op(reshape, V, Tuple{Int, Int})}
+end
+
+function Base.iterate(iter::BlockIterator{<:DenseVector}, state...)
     next = iterate(pairs(iter.structure), state...)
     isnothing(next) && return next
     (c, (sz, r)), newstate = next
-    return c => reshape(view(iter.t.data, r), sz), newstate
+    return c => reshape(view(iter.t, r), sz), newstate
 end
 
-function Base.getindex(iter::BlockIterator{<:TensorMap}, c::Sector)
-    sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
-    found, token = gettoken(iter.structure, c)
-    if found
-        (d₁, d₂), r = gettokenvalue(iter.structure, token)
-        return reshape(view(iter.t.data, r), (d₁, d₂))
-    else
-        # if c is not a key, at least one of the two dimensions will be zero:
-        # it then does not matter where exactly we construct a view in `t.data`,
-        # as it will have length zero anyway
-        d₁ = blockdim(codomain(iter.t), c)
-        d₂ = blockdim(domain(iter.t), c)
-        return reshape(view(iter.t.data, 1:(d₁ * d₂)), (d₁, d₂))
-    end
+hasblock(iter::BlockIterator{<:DenseVector}, c::Sector) = haskey(iter.structure, c)
+Dictionaries.gettoken(iter::BlockIterator{<:DenseVector}, c::Sector) = gettoken(iter.structure, c)
+function Dictionaries.gettokenvalue(iter::BlockIterator{<:DenseVector}, token)
+    sz, r = gettokenvalue(iter.structure, token)
+    return reshape(view(iter.t, r), sz)
+end
+
+function Base.getindex(iter::BlockIterator{<:DenseVector}, c::Sector)
+    keytype(iter.structure) === typeof(c) || throw(SectorMismatch())
+    found, token = gettoken(iter, c)
+    found && return gettokenvalue(iter, token)
+    # without the spaces, the size of a missing block is not known: it is returned as a 0×0 block,
+    # use `block(t, c)` for one of the right size
+    return reshape(view(iter.t, 1:0), (0, 0))
+end
+
+function Base.summary(io::IO, b::BlockIterator{<:DenseVector})
+    print(io, length(b), " ", keytype(b.structure), " blocks in ")
+    Base.showarg(io, b.t, false)
+    return nothing
 end
 
 # Getting and setting the data at the subblock level
