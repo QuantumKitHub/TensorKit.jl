@@ -42,5 +42,17 @@ fTβs = is_ci ? (Duplicated,) : (Duplicated, Const)
                 EnzymeTestUtils.test_forward(TensorKit.braid!, Duplicated, (copy(C), Duplicated), (A, Duplicated), (p, Const), (levels, Const), (real(α), Tα), (real(β), Tβ); atol, rtol, testset_name = "braid! forward V $Vstr Tα $Tα Tβ $Tβ")
             end
         end
+        @timedtestset "braid! of a DiagonalTensorMap" begin
+            W = V[4]'
+            p = ((2,), (1,))
+            levels = (1, 2)
+            for TD in unique((T, real(T)))
+                # a real braid does not exist for sectors with complex braiding
+                T <: Real && !(sectorscalartype(sectortype(W)) <: Real) && continue
+                D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+                C = randn!(similar(braid(TensorMap(D), p, levels), T))
+                EnzymeTestUtils.test_reverse(TensorKit.braid!, Duplicated, (C, Duplicated), (D, Duplicated), (p, Const), (levels, Const), (randn(T), Active), (randn(T), Active); atol, rtol, testset_name = "braid! reverse V $Vstr D::$TD")
+            end
+        end
     end
 end

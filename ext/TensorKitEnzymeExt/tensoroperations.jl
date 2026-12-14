@@ -169,7 +169,7 @@ function EnzymeRules.reverse(
         TA = VectorInterface.promote_add(ΔC, α.val)
         ΔAc = TO.tensoralloc_add(TA, ΔC, pdA, conjA.val, Val(false))
         TO.tensoradd!(ΔAc, ΔC, pdA, conjA.val, conjA.val ? α.val : conj(α.val), Zero(), backend.val, allocator.val)
-        add!(A.dval, scalartype(A.dval) <: Real ? real(ΔAc) : ΔAc)
+        VectorInterface.project_add!(A.dval, ΔAc, One())
     end
     !is_inactive(config, C) && pullback_dC!(C.dval, β.val)
     return nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing

@@ -27,5 +27,16 @@ fTs = is_ci ? (Duplicated,) : (Duplicated, Const)
                 EnzymeTestUtils.test_forward(inner, RT, (f(C), TC), (f(A), TA); atol, rtol)
             end
         end
+        @testset "inner with a DiagonalTensorMap" begin
+            atol = default_tol(T)
+            rtol = default_tol(T)
+            W = V[4]'
+            X = randn(T, W ← W)
+            for TD in unique((T, real(T)))
+                D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+                EnzymeTestUtils.test_reverse(inner, Active, (X, Duplicated), (D, Duplicated); atol, rtol)
+                EnzymeTestUtils.test_reverse(inner, Active, (D, Duplicated), (X, Duplicated); atol, rtol)
+            end
+        end
     end
 end

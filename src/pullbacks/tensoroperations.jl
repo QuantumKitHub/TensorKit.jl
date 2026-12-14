@@ -65,6 +65,17 @@ function trace_permute_pullback_ΔA!(
     return nothing
 end
 
+# a `DiagonalTensorMap` cotangent keeps only the diagonal part of the dense pullback
+function trace_permute_pullback_ΔA!(
+        ΔA::DiagonalTensorMap, ΔC, A::AbstractTensorMap, p, q, α, backend
+    )
+    T = VectorInterface.promote_scale(ΔC, α)
+    ΔAc = zerovector!(similar(A, T, space(A)))
+    trace_permute_pullback_ΔA!(ΔAc, ΔC, ΔAc, p, q, α, backend)
+    add_diagonal!(ΔA, ΔAc, One(), One())
+    return nothing
+end
+
 # The planar trace adds `α * U[i, j]` times the dense trace of every source subblock `j` to
 # destination subblock `i`. Since `inner` weighs every subblock with the dimension of its coupled
 # sector, the adjoint adds `ΔC` to the traced diagonal of every source subblock, with coefficients

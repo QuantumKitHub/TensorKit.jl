@@ -55,6 +55,11 @@ is_ci = get(ENV, "CI", "false") == "true"
                 EnzymeTestUtils.test_forward(flip, TA, (A, TA), (1, Const); atol, rtol)
                 EnzymeTestUtils.test_forward(flip, TA, (A, TA), ([1, 3], Const); atol, rtol)
             end
+            W = V[4]'
+            for TD in unique((T, real(T)))
+                D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+                EnzymeTestUtils.test_reverse(flip, TA, (D, TA), (1, Const); atol, rtol, fkwargs = (inv = false,), testset_name = "flip reverse DiagonalTensorMap{$TD}")
+            end
         end
     end
 end

@@ -43,4 +43,13 @@ fTβs = is_ci ? (Duplicated,) : (Duplicated, Const)
             EnzymeTestUtils.test_forward(TensorKit.transpose!, Duplicated, (copy(C), Duplicated), (real(A), Duplicated), (p, Const), (real(α), Tα), (β, Tβ); atol, rtol)
         end
     end
+    @timedtestset "transpose! of a DiagonalTensorMap" begin
+        W = V[4]'
+        for TD in unique((T, real(T)))
+            D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+            p = ((2,), (1,))
+            C = randn!(similar(transpose(TensorMap(D), p), T))
+            EnzymeTestUtils.test_reverse(TensorKit.transpose!, Duplicated, (C, Duplicated), (D, Duplicated), (p, Const), (randn(T), Active), (randn(T), Active); atol, rtol, testset_name = "transpose! reverse D::$TD")
+        end
+    end
 end
