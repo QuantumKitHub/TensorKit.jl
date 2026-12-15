@@ -185,6 +185,14 @@ function Base.getindex(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
     return Diagonal(view(iter.t.data, r))
 end
 
+# `mul!` looks up the blocks of a diagonal tensor in its block iterator rather than with `block`,
+# which searches the sectors linearly
+_blocklookup(t::DiagonalTensorMap) = blocks(t)
+@inline function _findblock(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
+    r = get(iter.structure, c, 1:0) # nonempty for every sector the tensor has
+    return !isempty(r), Diagonal(view(iter.t.data, r))
+end
+
 # Indexing and getting and setting the data at the subblock level
 #-----------------------------------------------------------------
 Base.@propagate_inbounds function subblock(
