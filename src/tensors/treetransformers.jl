@@ -37,6 +37,9 @@ end
 # (coefficient, destination token, source token)
 const UniqueTransformerData{T} = Tuple{T, SubblockToken, SubblockToken}
 
+# the minimal number of fusion tree pairs per task of `UniqueTreeTransformer`
+const UNIQUE_TRANSFORM_MINPAIRS = 1024
+
 """
     UniqueTreeTransformer{T, N} <: TreeTransformer
 
@@ -133,10 +136,18 @@ function UniqueTreeTransformer(::Type{A}, transform, p, Vdst::HomSpace, Vsrc::Ho
     T = recoupling_scalartype(A, sectorscalartype(sectortype(Vdst)))
     data = Vector{UniqueTransformerData{T}}(undef, length(src_trees))
 
-    @timeit_debug GLOBAL_TIMER "symmetry: tree transform" for (k, isrc) in enumerate(Dictionaries.tokens(src_trees))
-        f₁, f₂ = gettokenvalue(src_trees, isrc)
-        f_dst, coeff = transform(conjsrc ? (f₂, f₁) : (f₁, f₂))
-        data[k] = (convert(T, coeff), pairtoken(dst_trees, f_dst), isrc)
+    # the pairs are split into one equal range per task, with enough pairs in every range
+    ntasks = clamp(length(data) ÷ UNIQUE_TRANSFORM_MINPAIRS, 1, get_num_manipulation_threads())
+    chunks = Iterators.partition(eachindex(data), max(cld(length(data), ntasks), 1))
+    @timeit_debug GLOBAL_TIMER "symmetry: tree transform" begin
+        taskforeach(chunks, ntasks) do ks
+            for k in ks
+                isrc = pairtoken(src_trees, k)
+                f₁, f₂ = gettokenvalue(src_trees, isrc)
+                f_dst, coeff = transform(conjsrc ? (f₂, f₁) : (f₁, f₂))
+                data[k] = (convert(T, coeff), pairtoken(dst_trees, f_dst), isrc)
+            end
+        end
     end
 
     structure_dst = degeneracystructure(Vdst).subblockstructure
