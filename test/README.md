@@ -71,9 +71,10 @@ The `fast_tests::Bool` constant is also available in every test file (injected a
 
 ## Adding a new test file
 
-Create a `.jl` file anywhere under `test/`. It is auto-discovered by `ParallelTestRunner` and
-must be self-contained (worker processes have no shared state). `TestSetup` and `fast_tests` are
-already in scope — no include needed.
+Create a self-contained `.jl` file under the appropriate test group for `ParallelTestRunner` to discover.
+`TestSetup` and `fast_tests` are already in scope.
+Place tests shared by multiple backends in `test/testsuite/` and include them from the relevant drivers.
+The runner skips this directory during test discovery.
 
 ```julia
 using Test, TestExtras

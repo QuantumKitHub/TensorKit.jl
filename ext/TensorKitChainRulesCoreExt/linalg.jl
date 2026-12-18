@@ -181,6 +181,29 @@ function ChainRulesCore.rrule(
     return C, exp_pullback
 end
 
+function ChainRulesCore.rrule(::typeof(power), D::DiagonalTensorMap, p::Real; kwargs...)
+    r, back_power = rrule(power, Diagonal(D.data), p; kwargs...)
+    R, back_out = rrule(DiagonalTensorMap, MAK.diagview(r), D.domain)
+    # R has the same sectors as D and floating-point storage even for integer inputs.
+    _, back_data = rrule(getproperty, R, :data)
+    function power_pullback(ΔR)
+        G = unthunk(ΔR)
+        G isa AbstractZero && return back_power(G)
+        space(G) == space(R) || throw(SpaceMismatch())
+        # The storage rules cancel the sector weights for D and retain them for p.
+        weighted = back_out(ProjectTo(R)(G))[2]
+        _, dd, dp = back_power(Diagonal(weighted))
+        dD = back_data(MAK.diagview(dd))[2]
+        return NoTangent(), dD, dp
+    end
+    return R, power_pullback
+end
+
+function ChainRulesCore.rrule(::typeof(power), D::DiagonalTensorMap, p::Real, alg::Union{MAK.DiagonalAlgorithm, MAK.DefaultAlgorithm})
+    R, back = rrule(power, D, p; alg)
+    return R, ΔR -> (back(ΔR)..., NoTangent())
+end
+
 # define rrules for matrix functions for DiagonalTensorMap, since they access data directly.
 for f in
     (

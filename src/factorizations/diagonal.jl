@@ -14,6 +14,24 @@ for f in (
     @eval MAK.copy_input(::typeof($f), d::DiagonalTensorMap) = copy(d)
 end
 
+function MAK.copy_input(::typeof(power), D::DiagonalTensorMap, p::Real)
+    d, p = MAK.copy_input(power, _repack_diagonal(D), p)
+    return DiagonalTensorMap(diagview(d), D.domain), p
+end
+
+function MAK.default_algorithm(::typeof(power!), ::Type{Tuple{T, P}}; kwargs...) where {T <: DiagonalTensorMap, P <: Real}
+    return MAK.default_algorithm(power!, Tuple{blocktype(T), P}; kwargs...)
+end
+
+MAK.initialize_output(::typeof(power!), D::DiagonalTensorMap, ::Real, ::Union{DiagonalAlgorithm, DefaultAlgorithm}) = D
+
+function MAK.power!(D::DiagonalTensorMap, p::Real, R::DiagonalTensorMap, alg::Union{DiagonalAlgorithm, DefaultAlgorithm})
+    space(D) == space(R) || throw(SpaceMismatch())
+    # Evaluate the packed spectrum once so the relative cutoff is global across sectors.
+    power!(_repack_diagonal(D), p, _repack_diagonal(R), alg)
+    return R
+end
+
 for f! in (:qr_full!, :qr_compact!)
     @eval function MAK.initialize_output(
             ::typeof($f!), d::AbstractTensorMap, ::DiagonalAlgorithm

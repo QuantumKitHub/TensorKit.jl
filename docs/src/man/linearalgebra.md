@@ -41,6 +41,20 @@ Note that, because the adjoint interchanges domain and codomain, we have `space(
 When tensor map instances are endomorphisms, i.e. they have the same domain and codomain, there is a multiplicative identity which can be obtained as `one(t)` or `one!(t)`, where the latter overwrites the contents of `t`.
 The multiplicative identity on a space `V` can also be obtained using `id(A, V)` as discussed [above](@ref ss_tensor_construction), such that for a general homomorphism `t′`, we have `t′ == id(codomain(t′)) * t′ == t′ * id(domain(t′))`.
 Returning to the case of endomorphisms `t`, we can compute the trace via `tr(t)` and exponentiate them using `exp(t)` (or the more general `exponential(t)`), or if the contents of `t` can be destroyed in the process, `exponential!(t)`.
+
+For a `DiagonalTensorMap`, `power(D, p)` raises each diagonal entry to a real power.
+Use `power!(D, p)` to overwrite `D` or `power!(D, p, R)` to write into `R`.
+For negative powers, `rtol` sets a cutoff relative to the largest magnitude across all sectors.
+In this example the cutoff is 2, so the spin-half sector retains 2 and discards 1.
+
+```julia
+D = DiagonalTensorMap([16.0, 2.0, 1.0], SU₂Space(0 => 1, 1 // 2 => 2))
+R = power(D, -1.0; rtol = 1 / 8)  # R.data == [1/16, 1/2, 0]
+```
+
+Ordinary AD through `power` returns a diagonal cotangent for `D`.
+For full variations within each sector, retain `D` and `R` and use `MatrixAlgebraKit.power_pushforward!(H, D, R, dR, p)` or `MatrixAlgebraKit.power_pullback!(dA, D, R, G, p)` with full tensor buffers.
+
 Furthermore, there are a number of tensor factorizations for both endomorphisms and general homomorphisms that we discuss on the [Tensor factorizations](@ref ss_tensor_factorization) page.
 
 Finally, there are a number of operations that also belong in this paragraph because of their analogy to common matrix operations.

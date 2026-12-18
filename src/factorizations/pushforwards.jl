@@ -26,6 +26,14 @@ for pushforward! in (:qr_null_pushforward!, :lq_null_pushforward!)
     end
 end
 
+function MAK.power_pushforward!(H::AbstractTensorMap, D::DiagonalTensorMap, R::DiagonalTensorMap, dR::AbstractTensorMap, p::Real)
+    space(H) == space(D) == space(R) == space(dR) || throw(SpaceMismatch())
+    foreachblock(H, D, R, dR) do _, bs
+        MAK.power_pushforward!(bs..., p)
+    end
+    return dR
+end
+
 for pushforward! in (:eig_vals_pushforward!, :eigh_vals_pushforward!)
     @eval function MAK.$pushforward!(
             Δt::AbstractTensorMap, t, DV::Tuple{Diagonal, <:AbstractTensorMap}, ΔD, inds;

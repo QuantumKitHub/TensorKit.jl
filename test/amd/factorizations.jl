@@ -12,6 +12,9 @@ using AMDGPU.rocBLAS
 
 Random.seed!(123456)
 
+include("../testsuite/power.jl")
+test_power_blocks(adapt(ROCArray))
+
 spacelist = factorization_spacelist(fast_tests)
 eltypes = (Float64, ComplexF64)
 

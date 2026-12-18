@@ -12,6 +12,9 @@ using CUDA.CUBLAS
 
 Random.seed!(123456)
 
+include("../testsuite/power.jl")
+test_power_blocks(adapt(CuArray))
+
 spacelist = factorization_spacelist(fast_tests)
 eltypes = (Float32, ComplexF64)
 

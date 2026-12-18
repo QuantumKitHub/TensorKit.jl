@@ -28,6 +28,14 @@ for pullback! in (:qr_null_pullback!, :lq_null_pullback!)
     end
 end
 
+function MAK.power_pullback!(dA::AbstractTensorMap, D::DiagonalTensorMap, R::DiagonalTensorMap, G::AbstractTensorMap, p::Real)
+    space(dA) == space(D) == space(R) == space(G) || throw(SpaceMismatch())
+    foreachblock(dA, D, R, G) do _, bs
+        MAK.power_pullback!(bs..., p)
+    end
+    return dA
+end
+
 for pullback! in (:eig_vals_pullback!, :eigh_vals_pullback!)
     @eval function MAK.$pullback!(
             Δt::AbstractTensorMap, t, DV::Tuple{Diagonal, <:AbstractTensorMap}, ΔD, inds;

@@ -5,6 +5,7 @@ testsuite = ParallelTestRunner.find_tests(@__DIR__)
 
 # Exclude non-test files
 delete!(testsuite, "setup")          # shared setup module
+filter!(!startswith("testsuite/") ∘ first, testsuite)
 
 # CUDA tests: only run if CUDA is functional
 using CUDA: CUDA

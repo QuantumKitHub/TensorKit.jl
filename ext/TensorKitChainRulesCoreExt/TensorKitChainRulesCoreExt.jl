@@ -8,6 +8,7 @@ using ChainRulesCore
 using LinearAlgebra
 using TupleTools
 
+import MatrixAlgebraKit as MAK
 import TensorOperations as TO
 using TensorOperations: promote_contract, tensoralloc_add, tensoralloc_contract
 using VectorInterface: promote_scale, promote_add
