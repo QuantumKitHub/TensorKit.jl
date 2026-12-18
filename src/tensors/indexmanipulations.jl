@@ -724,18 +724,12 @@ function add_transform!(
     if Base.mightalias(dst.data, src.data) && linearize(p) != allind(src)
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
     end
-    _apply_dense!(t, (dst.data, src.data), α, β, get_num_transformer_threads(dst), allocator)
+    _apply_dense!(t, (dst.data, src.data), α, β, get_num_transformer_threads(dst))
     return dst
 end
 
-function _apply_dense!(t::DenseTreeTransformer, parents, α, β, nt, allocator)
+function _apply_dense!(t::DenseTreeTransformer, parents, α, β, nt)
     transform = t.conjsrc ? conj : identity
-    if !isempty(t.buffered)
-        _with_buffers(t.buffered, typeof(first(parents)), buffersize(t), nt, allocator) do block, buffer
-            _apply_buffered!(block, t.transfers, buffer, parents, transform, α, β)
-        end
-    end
-    isempty(t.groups) && return nothing
     if nt == 1
         _apply_plans!(t.groups, parents, transform, α, β, nothing)
     else
@@ -744,24 +738,6 @@ function _apply_dense!(t::DenseTreeTransformer, parents, α, β, nt, allocator)
         taskforeach(1:nt, nt) do i
             _apply_plans!(t.groups, parents, transform, α, β, ((i - 1) * chunk, i * chunk))
         end
-    end
-    return nothing
-end
-
-function _apply_buffered!(block, plans, buffer, parents, transform::F, α, β) where {F}
-    dst, src = parents
-    n = block.blocksize
-    rows, cols = size(block.U)
-    # Pack in destination order so unpacking needs no further permutation.
-    @inbounds for (i, col) in enumerate(block.pack)
-        plans[col.plan](transform, (buffer, src), ((rows + i - 1) * n, col.offset))
-    end
-    out = StridedView(buffer, (n, rows), (1, n), 0)
-    input = StridedView(buffer, (n, cols), (1, n), n * rows)
-    _recouple!(buffer, out, input, block.U)
-    op = iszero(β) ? nothing : ScaledAdd(TO.Scaler(β))
-    @inbounds for (j, col) in enumerate(block.unpack)
-        plans[col.plan](TO.Scaler(α), op, (dst, buffer), (col.offset, (j - 1) * n))
     end
     return nothing
 end
@@ -825,23 +801,17 @@ function add_transform_kernel!(
             _add_transform_block!(dst, src, p, conjsrc, U, inds_dst, inds_src, nothing, α, β, backend, allocator)
         end
     else
-        _with_buffers(transformer.data, storagetype(dst), bufsize, ntasks, allocator) do (U, inds_dst, inds_src), buffer
+        # One max-sized workspace per task (a single one that is reused by all blocks when
+        # serial), allocated on the calling thread before any task spawns, so that also
+        # allocators that are not thread-safe can be used.
+        cp = TO.allocator_checkpoint!(allocator)
+        @timeit_debug GLOBAL_TIMER "alloc: buffers" buffers = [
+            TO.tensoralloc(storagetype(dst), bufsize, Val(true), allocator)
+                for _ in 1:min(length(transformer.data), ntasks)
+        ]
+        taskforeach(transformer.data, buffers) do (U, inds_dst, inds_src), buffer
             _add_transform_block!(dst, src, p, conjsrc, U, inds_dst, inds_src, buffer, α, β, backend, allocator)
         end
-    end
-    return nothing
-end
-
-# Allocate one reusable workspace per worker on the calling thread so the
-# allocator need not be thread-safe.
-function _with_buffers(f::F, items, ::Type{A}, bufsize, ntasks, allocator) where {F, A}
-    cp = TO.allocator_checkpoint!(allocator)
-    @timeit_debug GLOBAL_TIMER "alloc: buffers" buffers = [
-        TO.tensoralloc(A, bufsize, Val(true), allocator) for _ in 1:min(length(items), ntasks)
-    ]
-    try
-        taskforeach(f, items, buffers)
-    finally
         foreach(Base.Fix2(TO.tensorfree!, allocator), buffers)
         TO.allocator_reset!(allocator, cp)
     end
