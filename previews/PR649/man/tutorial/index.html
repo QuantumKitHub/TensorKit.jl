@@ -4,62 +4,62 @@
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 24×1 reshape(view(::Vector{Float64}, 1:24), 24, 1) with eltype Float64:
- -1.2877962675173256
-  1.0755979299436689
- -2.045409470084337
-  0.035751139638586366
-  0.4490891541489559
- -0.5052318670321818
-  1.0098218718532705
-  1.6408851052635218
+  1.6681853093993209
+ -1.0734065389797478
+ -1.7228354145198432
+ -3.3687626932806864
+ -0.2091436671745257
+ -0.8385458102598674
+  0.6221241548354032
+  0.2959380335631194
   ⋮
-  1.0268924183857289
- -0.13537967630521053
-  1.3457579279338117
-  2.037717161013511
- -1.1092658965048192
-  0.8785534892063728
-  1.685293589342251</code></pre><p>Note that we entered the tensor size not as plain dimensions, but by specifying the vector space associated with these tensor indices, in this case <code>ℝ^n</code>, which can be obtained by typing <code>\bbR+TAB</code>. The tensor then lives in the tensor product of the different spaces, which we can obtain by typing <code>⊗</code> (i.e. <code>\otimes+TAB</code>), although for simplicity also the usual multiplication sign <code>*</code> does the job. Note also that <code>A</code> is printed as an instance of a parametric type <code>TensorMap</code>, which we will discuss below and contains <code>Tensor</code>.</p><p>Let us briefly sidetrack into the nature of <code>ℝ^n</code>:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = ℝ^3</code><code class="nohighlight hljs ansi" style="display:block;">ℝ^3</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; typeof(V)</code><code class="nohighlight hljs ansi" style="display:block;">CartesianSpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V == CartesianSpace(3)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(CartesianSpace)</code><code class="nohighlight hljs ansi" style="display:block;">ElementarySpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(ElementarySpace)</code><code class="nohighlight hljs ansi" style="display:block;">VectorSpace</code></pre><p>i.e. <code>ℝ^n</code> can also be created without Unicode using the longer syntax <code>CartesianSpace(n)</code>. It is a subtype of <code>ElementarySpace</code>, with a standard (Euclidean) inner product over the real numbers. Furthermore,</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; W = ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4</code><code class="nohighlight hljs ansi" style="display:block;">(ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; typeof(W)</code><code class="nohighlight hljs ansi" style="display:block;">ProductSpace{CartesianSpace, 3}</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(ProductSpace)</code><code class="nohighlight hljs ansi" style="display:block;">CompositeSpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(CompositeSpace)</code><code class="nohighlight hljs ansi" style="display:block;">VectorSpace</code></pre><p>i.e. the tensor product of a number of <code>CartesianSpace</code>s is some generic parametric <code>ProductSpace</code> type, specifically <code>ProductSpace{CartesianSpace,N}</code> for the tensor product of <code>N</code> instances of <code>CartesianSpace</code>.</p><p>Tensors are itself vectors (but not <code>Vector</code>s or even <code>AbstractArray</code>s), so we can compute linear combinations, provided they live in the same space.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(ℝ^3 * ℝ^2 * ℝ^4);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C = 0.5 * A + 2.5 * B</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{Float64, CartesianSpace, 3, 0, Vector{Float64}}:
+  0.8068382350120972
+  1.6801387367940683
+ -0.26788058475379184
+ -1.6312184786347372
+ -0.2725326437495234
+ -1.1586572955665724
+  0.8988075628467316</code></pre><p>Note that we entered the tensor size not as plain dimensions, but by specifying the vector space associated with these tensor indices, in this case <code>ℝ^n</code>, which can be obtained by typing <code>\bbR+TAB</code>. The tensor then lives in the tensor product of the different spaces, which we can obtain by typing <code>⊗</code> (i.e. <code>\otimes+TAB</code>), although for simplicity also the usual multiplication sign <code>*</code> does the job. Note also that <code>A</code> is printed as an instance of a parametric type <code>TensorMap</code>, which we will discuss below and contains <code>Tensor</code>.</p><p>Let us briefly sidetrack into the nature of <code>ℝ^n</code>:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = ℝ^3</code><code class="nohighlight hljs ansi" style="display:block;">ℝ^3</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; typeof(V)</code><code class="nohighlight hljs ansi" style="display:block;">CartesianSpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V == CartesianSpace(3)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(CartesianSpace)</code><code class="nohighlight hljs ansi" style="display:block;">ElementarySpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(ElementarySpace)</code><code class="nohighlight hljs ansi" style="display:block;">VectorSpace</code></pre><p>i.e. <code>ℝ^n</code> can also be created without Unicode using the longer syntax <code>CartesianSpace(n)</code>. It is a subtype of <code>ElementarySpace</code>, with a standard (Euclidean) inner product over the real numbers. Furthermore,</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; W = ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4</code><code class="nohighlight hljs ansi" style="display:block;">(ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; typeof(W)</code><code class="nohighlight hljs ansi" style="display:block;">ProductSpace{CartesianSpace, 3}</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(ProductSpace)</code><code class="nohighlight hljs ansi" style="display:block;">CompositeSpace</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; supertype(CompositeSpace)</code><code class="nohighlight hljs ansi" style="display:block;">VectorSpace</code></pre><p>i.e. the tensor product of a number of <code>CartesianSpace</code>s is some generic parametric <code>ProductSpace</code> type, specifically <code>ProductSpace{CartesianSpace,N}</code> for the tensor product of <code>N</code> instances of <code>CartesianSpace</code>.</p><p>Tensors are itself vectors (but not <code>Vector</code>s or even <code>AbstractArray</code>s), so we can compute linear combinations, provided they live in the same space.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(ℝ^3 * ℝ^2 * ℝ^4);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C = 0.5 * A + 2.5 * B</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{Float64, CartesianSpace, 3, 0, Vector{Float64}}:
  codomain: (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4)
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 24×1 reshape(view(::Vector{Float64}, 1:24), 24, 1) with eltype Float64:
-  1.3181825013608535
-  1.439702975296976
- -5.894192413513392
-  0.7250827498032648
-  3.017739375535072
-  2.276411010201464
- -0.07883168459551482
-  1.3840271093761536
+ -0.08032787406056274
+ -3.8342025782805313
+ -3.030624131214297
+  0.21734312733264316
+ -1.2959051276353502
+  3.5742886415618513
+  0.25605598789953166
+  2.9428688881487655
   ⋮
- -1.7775847507366467
- -7.187894958111199
- -1.0115095597066825
-  3.2116938021795214
- -0.5216913925046813
-  0.27014005006203223
-  0.39275729268230974</code></pre><p>Given that they behave as vectors, they also have a scalar product and norm, which they inherit from the Euclidean inner product on the individual <code>ℝ^n</code> spaces:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA = dot(B, A)</code><code class="nohighlight hljs ansi" style="display:block;">0.03629645312100514</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarAA = dot(A, A)</code><code class="nohighlight hljs ansi" style="display:block;">30.02746867823356</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; normA² = norm(A)^2</code><code class="nohighlight hljs ansi" style="display:block;">30.027468678233557</code></pre><p>More generally, our tensor objects implement the full interface laid out in <a href="https://github.com/Jutho/VectorInterface.jl">VectorInterface.jl</a>.</p><p>If two tensors live on different spaces, these operations have no meaning and are thus not allowed</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B′ = randn(ℝ^4 * ℝ^2 * ℝ^3);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(B′) == space(A)</code><code class="nohighlight hljs ansi" style="display:block;">false</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C′ = 0.5 * A + 2.5 * B′</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4) ← one(CartesianSpace) ≠ (ℝ^4 ⊗ ℝ^2 ⊗ ℝ^3) ← one(CartesianSpace)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA′ = dot(B′, A)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: (ℝ^4 ⊗ ℝ^2 ⊗ ℝ^3) ← one(CartesianSpace) ≠ (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4) ← one(CartesianSpace)</code></pre><p>However, in this particular case, we can reorder the indices of <code>B′</code> to match space of <code>A</code>, using the routine <code>permute</code> (we deliberately choose not to overload <code>permutedims</code> from Julia Base, for reasons that become clear below):</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(permute(B′, (3, 2, 1))) == space(A)</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We can contract two tensors using Einstein summation convention, which takes the interface from <a href="https://github.com/quantumkithub/TensorOperations.jl">TensorOperations.jl</a>. TensorKit.jl reexports the <code>@tensor</code> macro</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor D[a, b, c, d] := A[a, b, e] * B[d, c, e]</code><code class="nohighlight hljs ansi" style="display:block;">3×2×2×3←() TensorMap{Float64, CartesianSpace, 4, 0, Vector{Float64}}:
+  2.1926630295839504
+ -1.7067306016368338
+ -5.6746533366499605
+  1.0212327637715348
+ -0.5813263565672554
+ -3.519508599148108
+  2.8458339046165047</code></pre><p>Given that they behave as vectors, they also have a scalar product and norm, which they inherit from the Euclidean inner product on the individual <code>ℝ^n</code> spaces:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA = dot(B, A)</code><code class="nohighlight hljs ansi" style="display:block;">-3.3622032012870453</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarAA = dot(A, A)</code><code class="nohighlight hljs ansi" style="display:block;">45.58795369335372</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; normA² = norm(A)^2</code><code class="nohighlight hljs ansi" style="display:block;">45.58795369335372</code></pre><p>More generally, our tensor objects implement the full interface laid out in <a href="https://github.com/Jutho/VectorInterface.jl">VectorInterface.jl</a>.</p><p>If two tensors live on different spaces, these operations have no meaning and are thus not allowed</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B′ = randn(ℝ^4 * ℝ^2 * ℝ^3);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(B′) == space(A)</code><code class="nohighlight hljs ansi" style="display:block;">false</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C′ = 0.5 * A + 2.5 * B′</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4) ← one(CartesianSpace) ≠ (ℝ^4 ⊗ ℝ^2 ⊗ ℝ^3) ← one(CartesianSpace)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA′ = dot(B′, A)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: (ℝ^4 ⊗ ℝ^2 ⊗ ℝ^3) ← one(CartesianSpace) ≠ (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^4) ← one(CartesianSpace)</code></pre><p>However, in this particular case, we can reorder the indices of <code>B′</code> to match space of <code>A</code>, using the routine <code>permute</code> (we deliberately choose not to overload <code>permutedims</code> from Julia Base, for reasons that become clear below):</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(permute(B′, (3, 2, 1))) == space(A)</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We can contract two tensors using Einstein summation convention, which takes the interface from <a href="https://github.com/quantumkithub/TensorOperations.jl">TensorOperations.jl</a>. TensorKit.jl reexports the <code>@tensor</code> macro</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor D[a, b, c, d] := A[a, b, e] * B[d, c, e]</code><code class="nohighlight hljs ansi" style="display:block;">3×2×2×3←() TensorMap{Float64, CartesianSpace, 4, 0, Vector{Float64}}:
  codomain: (ℝ^3 ⊗ ℝ^2 ⊗ ℝ^2 ⊗ ℝ^3)
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 36×1 reshape(view(::Vector{Float64}, 1:36), 36, 1) with eltype Float64:
- -0.9355927971912357
- -3.3736349175995413
- -6.841952722345348
-  3.2496500527409014
- -1.9989018327206665
- -4.8274225758939915
-  2.085408663407336
-  4.1895472180232
+ -3.5805146939831367
+  0.724213451081426
+  2.460307771493479
+  3.29324104305063
+  1.134262352013147
+ -1.2139939720574804
+  0.37292129079841
+ -1.0249437088620466
   ⋮
-  1.8347722925427459
-  0.05877407920523266
-  2.6099248170918554
- -4.3860897449599685
- -0.29220531869834787
- -0.40724437449083767
- -2.1859059682453683</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = A[a, b, c] * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">30.027468678233554</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; d ≈ scalarAA ≈ normA²</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We hope that the index convention is clear. The <code>:=</code> is to create a new tensor <code>D</code>, without the <code>:</code> the result would be written in an existing tensor <code>D</code>, which in this case would yield an error as no tensor <code>D</code> exists. If the contraction yields a scalar, regular assignment with <code>=</code> can be used.</p><p>Finally, we can factorize a tensor, creating a bipartition of a subset of its indices and its complement. With a plain Julia <code>Array</code>, one would apply <code>permutedims</code> and <code>reshape</code> to cast the array into a matrix before applying e.g. the singular value decomposition. With TensorKit.jl, one just specifies which indices go to the left (rows) and right (columns) with a tuple of tuples, selecting the respective indices for either side.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; A_matrix = permute(A, ((1, 3), (2,)));</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: BoundsError: attempt to access 1-element Vector{Tuple{Tuple{Int64, Int64, Int64}, Tuple{Int64, Int64, Int64}, Int64}} at index [0]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, Vd = svd_compact(A_matrix);</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `A_matrix` not defined in `Main`
+  1.0993281085860438
+  5.562180236788403
+ -1.9711499073914227
+ -4.9074419780638765
+ -7.534759507588795
+ -1.0519881613355047
+ -0.04541871811383711</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = A[a, b, c] * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">45.58795369335371</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; d ≈ scalarAA ≈ normA²</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We hope that the index convention is clear. The <code>:=</code> is to create a new tensor <code>D</code>, without the <code>:</code> the result would be written in an existing tensor <code>D</code>, which in this case would yield an error as no tensor <code>D</code> exists. If the contraction yields a scalar, regular assignment with <code>=</code> can be used.</p><p>Finally, we can factorize a tensor, creating a bipartition of a subset of its indices and its complement. With a plain Julia <code>Array</code>, one would apply <code>permutedims</code> and <code>reshape</code> to cast the array into a matrix before applying e.g. the singular value decomposition. With TensorKit.jl, one just specifies which indices go to the left (rows) and right (columns) with a tuple of tuples, selecting the respective indices for either side.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; A_matrix = permute(A, ((1, 3), (2,)));</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: BoundsError: attempt to access 1-element Vector{Tuple{Tuple{Int64, Int64, Int64}, Tuple{Int64, Int64, Int64}, Int64}} at index [0]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, Vd = svd_compact(A_matrix);</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `A_matrix` not defined in `Main`
 Suggestion: add an appropriate import or assignment. This global was declared but not assigned.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A′[a, b, c] := U[a, c, d] * S[d, e] * Vd[e, b];</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A ≈ A′</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `A′` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
@@ -73,90 +73,90 @@ Suggestion: add an appropriate import or assignment. This global was declared bu
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 3×1 reshape(view(::Vector{Float64}, 1:3), 3, 1) with eltype Float64:
-  0.6959752075130685
- -1.8764919777082032
-  0.8926495336338205</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₁ = randn(ℝ^4, ℝ^3)</code><code class="nohighlight hljs ansi" style="display:block;">4←3 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
+ 0.5159129356644694
+ 0.5787295731193526
+ 0.6093897465560589</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₁ = randn(ℝ^4, ℝ^3)</code><code class="nohighlight hljs ansi" style="display:block;">4←3 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
  codomain: ⊗(ℝ^4)
  domain: ⊗(ℝ^3)
  blocks:
  * Trivial() =&gt; 4×3 reshape(view(::Vector{Float64}, 1:12), 4, 3) with eltype Float64:
-  1.1499    -1.22594    2.28253
- -0.117942   0.420872  -0.286775
- -0.412361  -0.731552  -1.56738
-  0.140536  -2.17599   -1.56248</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₂ = randn(ℝ^4 → ℝ^2) # alternative syntax for randn(ℝ^2, ℝ^4)</code><code class="nohighlight hljs ansi" style="display:block;">2←4 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
+ -1.34426   -0.840532   0.114722
+  1.12187   -0.471682   0.0830539
+ -0.198524  -1.04381   -0.803459
+  0.77678    0.511837  -0.695496</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₂ = randn(ℝ^4 → ℝ^2) # alternative syntax for randn(ℝ^2, ℝ^4)</code><code class="nohighlight hljs ansi" style="display:block;">2←4 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
  codomain: ⊗(ℝ^2)
  domain: ⊗(ℝ^4)
  blocks:
  * Trivial() =&gt; 2×4 reshape(view(::Vector{Float64}, 1:8), 2, 4) with eltype Float64:
-  2.15429   1.90231   -1.71644  -0.373867
- -0.110583  0.495271  -0.3493    0.279811</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w = M₁ * v # matrix-vector product</code><code class="nohighlight hljs ansi" style="display:block;">4←() TensorMap{Float64, CartesianSpace, 1, 0, Vector{Float64}}:
+ -0.141462  -1.22567   0.682208   0.790331
+  0.610983  -0.793372  0.0892954  0.851848</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w = M₁ * v # matrix-vector product</code><code class="nohighlight hljs ansi" style="display:block;">4←() TensorMap{Float64, CartesianSpace, 1, 0, Vector{Float64}}:
  codomain: ⊗(ℝ^4)
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 4×1 reshape(view(::Vector{Float64}, 1:4), 4, 1) with eltype Float64:
-  5.138268567482549
- -1.1278360015642448
- -0.3133645875738242
-  2.7862880912079993</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₃ = M₂ * M₁ # matrix-matrix product</code><code class="nohighlight hljs ansi" style="display:block;">2←3 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
+ -1.1100532844571733
+  0.35642246805869193
+ -1.1961218821577766
+  0.2731377161222856</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₃ = M₂ * M₁ # matrix-matrix product</code><code class="nohighlight hljs ansi" style="display:block;">2←3 TensorMap{Float64, CartesianSpace, 1, 1, Vector{Float64}}:
  codomain: ⊗(ℝ^2)
  domain: ⊗(ℝ^3)
  blocks:
  * Trivial() =&gt; 2×3 reshape(view(::Vector{Float64}, 1:6), 2, 3) with eltype Float64:
-  2.90811      0.228793     7.64619
- -0.00221129  -0.00932042  -0.284152</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(M₃)</code><code class="nohighlight hljs ansi" style="display:block;">ℝ^2 ← ℝ^3</code></pre><p>Note that for the construction of <code>M₁</code>, in accordance with how one specifies the dimensions of a matrix (e.g. <code>randn(4, 3)</code>), the first space is the codomain and the second the domain. This is somewhat opposite to the general notation for a function <span>$f : \text{domain} \rightarrow \text{codomain}$</span>, so that we also support this more mathematical notation, as illustrated in the construction of <code>M₂</code>. However, as this is confusing from the perspective of rows and columns, we also support the syntax <code>codomain ← domain</code> and actually use this as the default way of printing <code>HomSpace</code> instances.</p><p>The <em>matrix-vector</em> or <em>matrix-matrix</em> product can be computed between any two <code>TensorMap</code> instances for which the domain of the first matches with the codomain of the second, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; v′ = v ⊗ v</code><code class="nohighlight hljs ansi" style="display:block;">3×3←() TensorMap{Float64, CartesianSpace, 2, 0, Vector{Float64}}:
+ -0.706403  0.389459  -1.21582
+ -1.06741   0.203469  -0.660002</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(M₃)</code><code class="nohighlight hljs ansi" style="display:block;">ℝ^2 ← ℝ^3</code></pre><p>Note that for the construction of <code>M₁</code>, in accordance with how one specifies the dimensions of a matrix (e.g. <code>randn(4, 3)</code>), the first space is the codomain and the second the domain. This is somewhat opposite to the general notation for a function <span>$f : \text{domain} \rightarrow \text{codomain}$</span>, so that we also support this more mathematical notation, as illustrated in the construction of <code>M₂</code>. However, as this is confusing from the perspective of rows and columns, we also support the syntax <code>codomain ← domain</code> and actually use this as the default way of printing <code>HomSpace</code> instances.</p><p>The <em>matrix-vector</em> or <em>matrix-matrix</em> product can be computed between any two <code>TensorMap</code> instances for which the domain of the first matches with the codomain of the second, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; v′ = v ⊗ v</code><code class="nohighlight hljs ansi" style="display:block;">3×3←() TensorMap{Float64, CartesianSpace, 2, 0, Vector{Float64}}:
  codomain: (ℝ^3 ⊗ ℝ^3)
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 9×1 reshape(view(::Vector{Float64}, 1:9), 9, 1) with eltype Float64:
-  0.4843814894728588
- -1.3059918935820751
-  0.621261944407242
- -1.3059918935820751
-  3.5212221424032437
- -1.675049688768833
-  0.621261944407242
- -1.675049688768833
-  0.7968231898966772</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₁′ = M₁ ⊗ M₁</code><code class="nohighlight hljs ansi" style="display:block;">4×4←3×3 TensorMap{Float64, CartesianSpace, 2, 2, Vector{Float64}}:
+ 0.26616615718593095
+ 0.29857407302385036
+ 0.31439205310956336
+ 0.29857407302385036
+ 0.33492791880290806
+ 0.35267186788769844
+ 0.31439205310956336
+ 0.35267186788769844
+ 0.37135586320765773</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M₁′ = M₁ ⊗ M₁</code><code class="nohighlight hljs ansi" style="display:block;">4×4←3×3 TensorMap{Float64, CartesianSpace, 2, 2, Vector{Float64}}:
  codomain: (ℝ^4 ⊗ ℝ^4)
  domain: (ℝ^3 ⊗ ℝ^3)
  blocks:
  * Trivial() =&gt; 16×9 reshape(view(::Vector{Float64}, 1:144), 16, 9) with eltype Float64:
-  1.32227    -1.40971     2.62468    …   2.62468    -2.79824    5.20994
- -0.135621    0.483961   -0.329763      -0.269205    0.960652  -0.654572
- -0.474174   -0.841213   -1.80234       -0.941226   -1.66979   -3.5776
-  0.161602   -2.50217    -1.7967         0.320777   -4.96676   -3.56641
- -0.135621    0.144589   -0.269205      -0.329763    0.351569  -0.654572
-  0.0139102  -0.0496382   0.0338227  …   0.0338227  -0.120695   0.0822399
-  0.0486345   0.0862804   0.18486        0.118255    0.209791   0.449486
- -0.016575    0.25664     0.184281      -0.0403022   0.624019   0.448081
- -0.474174    0.50553    -0.941226      -1.80234     1.92152   -3.5776
-  0.0486345  -0.173551    0.118255       0.18486    -0.659667   0.449486
-  0.170042    0.301664    0.646328   …   0.646328    1.14662    2.45669
- -0.0579515   0.897293    0.644306      -0.220274    3.41061    2.44901
-  0.161602   -0.172289    0.320777      -1.7967      1.91551   -3.56641
- -0.016575    0.0591475  -0.0403022      0.184281   -0.657604   0.448081
- -0.0579515  -0.102809   -0.220274       0.644306    1.14304    2.44901
-  0.0197503  -0.305805   -0.219585   …  -0.219585    3.39994    2.44135</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w′ = M₁′ * v′</code><code class="nohighlight hljs ansi" style="display:block;">4×4←() TensorMap{Float64, CartesianSpace, 2, 0, Vector{Float64}}:
+  1.80704     1.1299     -0.154216   …  -0.154216   -0.0964274   0.0131611
+ -1.50809     0.634065   -0.111646       0.128703   -0.0541122   0.0095281
+  0.266868    1.40315     1.08006       -0.022775   -0.119747   -0.0921744
+ -1.0442     -0.688043    0.93493        0.0891137   0.0587188  -0.0797886
+ -1.50809    -0.942967    0.128703      -0.111646   -0.0698095   0.0095281
+  1.25859    -0.529165    0.0931756  …   0.0931756  -0.039175    0.00689796
+ -0.222718   -1.17101    -0.901376      -0.0164882  -0.0866921  -0.0667305
+  0.871445    0.574213   -0.780255       0.0645147   0.04251    -0.0577637
+  0.266868    0.166866   -0.022775       1.08006     0.675333   -0.0921744
+ -0.222718    0.0936402  -0.0164882     -0.901376    0.378977   -0.0667305
+  0.0394118   0.20722     0.159506   …   0.159506    0.838655    0.645547
+ -0.154209   -0.101612    0.138073      -0.624111   -0.41124     0.558803
+ -1.0442     -0.652909    0.0891137      0.93493     0.584587   -0.0797886
+  0.871445   -0.366393    0.0645147     -0.780255    0.328053   -0.0577637
+ -0.154209   -0.810807   -0.624111       0.138073    0.725962    0.558803
+  0.603388    0.397585   -0.540248   …  -0.540248   -0.35598     0.483715</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w′ = M₁′ * v′</code><code class="nohighlight hljs ansi" style="display:block;">4×4←() TensorMap{Float64, CartesianSpace, 2, 0, Vector{Float64}}:
  codomain: (ℝ^4 ⊗ ℝ^4)
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 16×1 reshape(view(::Vector{Float64}, 1:16), 16, 1) with eltype Float64:
- 26.401803871579173
- -5.795124276112759
- -1.6101514104927135
- 14.316696519005013
- -5.795124276112758
-  1.2720140464244234
-  0.3534238634810905
- -3.142476019994102
- -1.6101514104927128
-  0.35342386348109067
-  0.0981973647453131
- -0.8731240185632527
- 14.316696519005013
- -3.142476019994102
- -0.8731240185632532
-  7.763401327207515</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w′ ≈ w ⊗ w</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>Another example involves checking that <code>U</code> from the singular value decomposition is a unitary, or at least a (left) isometric tensor</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(U)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
+  1.232218294334158
+ -0.395647931322883
+  1.327759023900336
+ -0.30319741889067414
+ -0.39564793132288295
+  0.12703697573704936
+ -0.4263247133376827
+  0.09735241890021945
+  1.327759023900336
+ -0.4263247133376827
+  1.430707556976662
+ -0.3267059990964649
+ -0.30319741889067414
+  0.09735241890021946
+ -0.3267059990964649
+  0.07460421196849833</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; w′ ≈ w ⊗ w</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>Another example involves checking that <code>U</code> from the singular value decomposition is a unitary, or at least a (left) isometric tensor</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(U)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; domain(U)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(U)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U&#39; * U # should be the identity on the corresponding domain = codomain</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
@@ -168,12 +168,12 @@ Suggestion: add an appropriate import or assignment. This global was declared bu
  domain: ⊗(ℝ^4)
  blocks:
  * Trivial() =&gt; 6×4 reshape(view(::Vector{Float64}, 1:24), 6, 4) with eltype Float64:
- -1.2878      1.00982    -0.278707    -0.13538
-  1.0756      1.64089    -0.00682313   1.34576
- -2.04541    -0.0404781   2.0808       2.03772
-  0.0357511  -1.15521    -0.774213    -1.10927
-  0.449089   -0.688052   -0.0366798    0.878553
- -0.505232   -0.40185     1.02689      1.68529</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(A2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℝ^3 ⊗ ℝ^2)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; domain(A2)</code><code class="nohighlight hljs ansi" style="display:block;">⊗(ℝ^4)</code></pre><p>In fact, this was already what we used in <code>svd_compact(A_matrix)</code> to create the matricized tensor <code>A_matrix</code>, and where <code>svd_compact(A::AbstractTensorMap)</code> will just compute the singular value decomposition according to the given codomain and domain of <code>A</code>.</p><p>Note, finally, that the <code>@tensor</code> macro treats all indices at the same footing and thus does not distinguish between codomain and domain. The linear numbering is first all indices in the codomain, followed by all indices in the domain. However, when <code>@tensor</code> creates a new tensor (i.e. when using <code>:=</code>), the default syntax always creates a <code>Tensor</code>, i.e. with all indices in the codomain.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A′[a, b, c] := U[a, c, d] * S[d, e] * Vd[e, b];</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
+  1.66819    0.622124   1.61885     1.68014
+ -1.07341    0.295938  -0.0847888  -0.267881
+ -1.72284   -2.34304   -0.151919   -1.63122
+ -3.36876   -1.25283   -2.28298    -0.272533
+ -0.209144   1.5011     0.116441   -1.15866
+ -0.838546  -0.703091   0.806838    0.898808</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(A2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℝ^3 ⊗ ℝ^2)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; domain(A2)</code><code class="nohighlight hljs ansi" style="display:block;">⊗(ℝ^4)</code></pre><p>In fact, this was already what we used in <code>svd_compact(A_matrix)</code> to create the matricized tensor <code>A_matrix</code>, and where <code>svd_compact(A::AbstractTensorMap)</code> will just compute the singular value decomposition according to the given codomain and domain of <code>A</code>.</p><p>Note, finally, that the <code>@tensor</code> macro treats all indices at the same footing and thus does not distinguish between codomain and domain. The linear numbering is first all indices in the codomain, followed by all indices in the domain. However, when <code>@tensor</code> creates a new tensor (i.e. when using <code>:=</code>), the default syntax always creates a <code>Tensor</code>, i.e. with all indices in the codomain.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A′[a, b, c] := U[a, c, d] * S[d, e] * Vd[e, b];</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(A′)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `A′` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; domain(A′)</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `A′` not defined in `Main`
 Suggestion: check for spelling errors or missing imports.</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A2′[(a, b); (c,)] := U[a, c, d] * S[d, e] * Vd[e, b];</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: UndefVarError: `U` not defined in `Main`
@@ -188,85 +188,85 @@ Suggestion: check for spelling errors or missing imports.</code></pre><p>As illu
  domain: one(CartesianSpace)
  blocks:
  * Trivial() =&gt; 24×1 reshape(view(::Vector{ComplexF64}, 1:24), 24, 1) with eltype ComplexF64:
-    0.1496389241478794 - 1.3564992238090767im
-    0.4892854402967897 + 0.855844841369673im
-   -0.3925788080414664 - 0.8576613349689484im
-   -0.9434025062184443 + 0.7862138112732199im
- -0.041645485847025245 + 1.035528164907049im
-   -1.0547752015711174 - 0.8484255879782249im
-   0.24583508594318687 - 0.3503375423406115im
-    -0.453444686101576 + 0.29635550239440017im
-                       ⋮
-    1.3201115765092848 - 0.4901374403325627im
-   -0.5934563098425053 - 0.1435658268279479im
-   -1.1016033504566776 + 0.1833387756248707im
-    0.5498321240625142 - 0.9073532389308925im
-    0.1436386073068984 + 0.5130350771096124im
-    -0.710305350688858 - 0.0909986351439438im
-    0.6033310541694622 - 0.9985585020366065im</code></pre><p>although most of the above operations will work in the expected way (at your own risk). Indeed, we instead want to work with complex vector spaces</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; A = randn(ComplexF64, ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{ComplexF64, ComplexSpace, 3, 0, Vector{ComplexF64}}:
- codomain: (ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)
- domain: one(ComplexSpace)
- blocks:
- * Trivial() =&gt; 24×1 reshape(view(::Vector{ComplexF64}, 1:24), 24, 1) with eltype ComplexF64:
-   0.8357733416554249 + 0.0813236923462363im
-    0.503955069361935 + 0.22454102743064017im
- -0.07579213146846925 - 0.32609089536829283im
-  -0.7137181512728686 + 0.38708174603445494im
-   0.5123187021140001 - 0.12779584976138575im
-  -0.6516222400242349 - 0.04429973890571517im
- -0.29137162298368824 + 1.2551785305667178im
- -0.08757120111544861 + 0.18393565377805346im
+  -0.4167525257736095 - 0.5668117625546718im
+   1.5942179108129089 - 1.7127640184713098im
+  -0.2560863346415845 - 0.46920531276734617im
+  -0.1031437602798135 + 0.6255235550861258im
+  -0.5196886282121927 + 0.7779414230028624im
+   1.6295815204181663 - 0.624817042439558im
+  0.07492304802476103 - 0.06843779233757055im
+   1.1258541459502098 + 0.9397921096330853im
                       ⋮
-  0.34648952903024777 + 0.18825146943202067im
-  0.11059450241473943 - 0.14986599565554695im
-  -0.5990445588372578 - 0.8161403534412861im
-  -1.1375351246584222 - 0.2897741064072229im
-   0.4034070248649633 + 0.7174416584707406im
-  -0.4035377595732804 - 0.4314228070805153im
-  -0.6548859987842117 + 0.10739209543748629im</code></pre><p>where <code>ℂ</code> is obtained as <code>\bbC+TAB</code> and we also have the non-Unicode alternative <code>ℂ^n == ComplexSpace(n)</code>. Most functionality works exactly the same</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(ℂ^3 * ℂ^2 * ℂ^4);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C = im * A + (2.5 - 0.8im) * B</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{ComplexF64, ComplexSpace, 3, 0, Vector{ComplexF64}}:
+   -1.050740217321983 + 1.4890400377281483im
+  -0.9317100562797115 + 0.9275001358039373im
+   0.8440047172645258 - 0.3625946586347871im
+ -0.27809331618915817 - 0.11134858224970104im
+   0.7680823570501035 + 0.929801082512542im
+  0.33295577460929937 + 1.7393295932721706im
+   0.3544864148591134 - 0.5955391263372473im</code></pre><p>although most of the above operations will work in the expected way (at your own risk). Indeed, we instead want to work with complex vector spaces</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; A = randn(ComplexF64, ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{ComplexF64, ComplexSpace, 3, 0, Vector{ComplexF64}}:
  codomain: (ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)
  domain: one(ComplexSpace)
  blocks:
  * Trivial() =&gt; 24×1 reshape(view(::Vector{ComplexF64}, 1:24), 24, 1) with eltype ComplexF64:
- -2.3448210995653147 + 1.56009251196553im
-  2.9222727410689164 - 0.5030253365579231im
-  1.1016389684447874 - 0.3239675148529475im
-   5.182428075940172 - 2.4959612943047493im
-  1.0437965929402273 + 0.2191984642967708im
- -0.2948713466189531 - 0.543087492656341im
- -1.8868855850338984 - 0.08922536555419044im
- -1.7206328272684117 + 0.40417189440146606im
-                     ⋮
- -3.1831548925085724 + 1.3048586244147444im
-  -3.033873482336159 + 1.1293911353720854im
- -0.9113322905245405 - 0.04625331276819322im
- 0.22485936455077535 - 1.116762407264359im
- -1.0096343919175774 + 0.49690869956795114im
-   3.174708291584196 - 1.2813891146144583im
- -2.4708554288667144 + 0.10142226791314124im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA = dot(B, A)</code><code class="nohighlight hljs ansi" style="display:block;">-2.166272494579381 + 1.4922293871337735im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarAA = dot(A, A)</code><code class="nohighlight hljs ansi" style="display:block;">15.135270274062872 + 0.0im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; normA² = norm(A)^2</code><code class="nohighlight hljs ansi" style="display:block;">15.135270274062869</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, Vd = svd_compact(permute(A, ((1, 3), (2,))));</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A′[a, b, c] := U[a, c, d] * S[d, e] * Vd[e, b];</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A′ ≈ A</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; permute(A, ((1, 3), (2,))) ≈ U * S * Vd</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>However, trying the following</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor D[a, b, c, d] := A[a, b, e] * B[d, c, e]</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: ⊗((ℂ^4)&#39;) ≠ ⊗(ℂ^4)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = A[a, b, c] * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: ((ℂ^3)&#39; ⊗ (ℂ^2)&#39; ⊗ (ℂ^4)&#39;) ≠ (ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)</code></pre><p>we obtain <code>SpaceMismatch</code> errors. The reason for this is that, with <code>ComplexSpace</code>, an index in a space <code>ℂ^n</code> can only be contracted with an index in the dual space <code>dual(ℂ^n) == (ℂ^n)&#39;</code>. Because of the complex Euclidean inner product, the dual space is equivalent to the complex conjugate space, but not the space itself.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; dual(ℂ^3) == conj(ℂ^3) == (ℂ^3)&#39;</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; (ℂ^3)&#39; == ℂ^3</code><code class="nohighlight hljs ansi" style="display:block;">false</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = conj(A[a, b, c]) * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">15.13527027406287 - 8.341742755595011e-17im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; d ≈ normA²</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>This might seem overly strict or puristic, but we believe that it can help to catch errors, e.g. unintended contractions. In particular, contracting two indices both living in <code>ℂ^n</code> would represent an operation that is not invariant under arbitrary unitary basis changes.</p><p>It also makes clear the isomorphism between linear maps <code>ℂ^n → ℂ^m</code> and tensors in <code>ℂ^m ⊗ (ℂ^n)&#39;</code>:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; m = randn(ComplexF64, ℂ^3, ℂ^4)</code><code class="nohighlight hljs ansi" style="display:block;">3←4 TensorMap{ComplexF64, ComplexSpace, 1, 1, Vector{ComplexF64}}:
+   0.9405715136927287 + 0.631507653691473im
+  0.17503626669616068 + 0.7234204513654746im
+  -0.9962189510947853 - 1.0278146571198041im
+   0.2576534966412806 + 0.7510475185306916im
+  -0.8259012890114847 - 0.5538840747659317im
+ -0.40024897530184245 - 1.2780778822713859im
+  0.20273786343175768 - 0.6842916028087367im
+ -0.07521828158535633 + 0.5273982370408773im
+                      ⋮
+  -0.6116484692732378 + 0.35316656638444566im
+  -0.7858149889236049 - 0.19034039589007418im
+   -0.792240134619766 - 0.009422517780942772im
+   0.5339271843933312 - 0.9661919107715313im
+  -0.5848828205631234 + 0.0998316226916677im
+ -0.12442915102479707 - 0.14948430498770424im
+  0.09853685893600887 + 0.08224137993208931im</code></pre><p>where <code>ℂ</code> is obtained as <code>\bbC+TAB</code> and we also have the non-Unicode alternative <code>ℂ^n == ComplexSpace(n)</code>. Most functionality works exactly the same</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(ℂ^3 * ℂ^2 * ℂ^4);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; C = im * A + (2.5 - 0.8im) * B</code><code class="nohighlight hljs ansi" style="display:block;">3×2×4←() TensorMap{ComplexF64, ComplexSpace, 3, 0, Vector{ComplexF64}}:
+ codomain: (ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)
+ domain: one(ComplexSpace)
+ blocks:
+ * Trivial() =&gt; 24×1 reshape(view(::Vector{ComplexF64}, 1:24), 24, 1) with eltype ComplexF64:
+ -0.048227211315978624 + 0.7539217721325705im
+     4.072158837691013 - 1.3595491058019156im
+     1.520951913090897 - 1.154022873005535im
+   -0.5989835236772407 + 0.20899301828817635im
+    5.4875491303264425 - 2.404674106790848im
+    0.7926910001021004 - 0.24492517300767105im
+    -2.011783380655976 + 1.0654818581404657im
+   -1.0974974289962542 + 0.10721345984036428im
+                       ⋮
+    2.1244280934247035 - 1.4044787604121658im
+   -1.5146887326160912 - 0.240205667801632im
+   -3.1439668785379613 + 0.21684447220228342im
+     4.485159656442441 - 0.5921424942213599im
+    0.3357266536280914 - 0.7242614689854463im
+    0.8942524631730268 - 0.36275496164410026im
+     4.484056305447273 - 1.362678400385387im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarBA = dot(B, A)</code><code class="nohighlight hljs ansi" style="display:block;">6.188755900068932 + 2.38241739662807im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; scalarAA = dot(A, A)</code><code class="nohighlight hljs ansi" style="display:block;">21.781425909639438 + 0.0im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; normA² = norm(A)^2</code><code class="nohighlight hljs ansi" style="display:block;">21.78142590963944</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, Vd = svd_compact(permute(A, ((1, 3), (2,))));</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor A′[a, b, c] := U[a, c, d] * S[d, e] * Vd[e, b];</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A′ ≈ A</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; permute(A, ((1, 3), (2,))) ≈ U * S * Vd</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>However, trying the following</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor D[a, b, c, d] := A[a, b, e] * B[d, c, e]</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: ⊗((ℂ^4)&#39;) ≠ ⊗(ℂ^4)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = A[a, b, c] * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">ERROR: SpaceMismatch: ((ℂ^3)&#39; ⊗ (ℂ^2)&#39; ⊗ (ℂ^4)&#39;) ≠ (ℂ^3 ⊗ ℂ^2 ⊗ ℂ^4)</code></pre><p>we obtain <code>SpaceMismatch</code> errors. The reason for this is that, with <code>ComplexSpace</code>, an index in a space <code>ℂ^n</code> can only be contracted with an index in the dual space <code>dual(ℂ^n) == (ℂ^n)&#39;</code>. Because of the complex Euclidean inner product, the dual space is equivalent to the complex conjugate space, but not the space itself.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; dual(ℂ^3) == conj(ℂ^3) == (ℂ^3)&#39;</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; (ℂ^3)&#39; == ℂ^3</code><code class="nohighlight hljs ansi" style="display:block;">false</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor d = conj(A[a, b, c]) * A[a, b, c]</code><code class="nohighlight hljs ansi" style="display:block;">21.78142590963944 + 1.9632948495849765e-16im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; d ≈ normA²</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>This might seem overly strict or puristic, but we believe that it can help to catch errors, e.g. unintended contractions. In particular, contracting two indices both living in <code>ℂ^n</code> would represent an operation that is not invariant under arbitrary unitary basis changes.</p><p>It also makes clear the isomorphism between linear maps <code>ℂ^n → ℂ^m</code> and tensors in <code>ℂ^m ⊗ (ℂ^n)&#39;</code>:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; m = randn(ComplexF64, ℂ^3, ℂ^4)</code><code class="nohighlight hljs ansi" style="display:block;">3←4 TensorMap{ComplexF64, ComplexSpace, 1, 1, Vector{ComplexF64}}:
  codomain: ⊗(ℂ^3)
  domain: ⊗(ℂ^4)
  blocks:
  * Trivial() =&gt; 3×4 reshape(view(::Vector{ComplexF64}, 1:12), 3, 4) with eltype ComplexF64:
-  -1.36368+1.08209im    0.349269-0.556576im  …   -1.13067-1.85654im
- -0.440621-0.866898im   -1.36187+0.556801im      0.573876+0.524407im
- -0.497994-0.034013im  -0.385245+0.166291im     -0.236892+0.713547im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; m2 = permute(m, ((1, 2), ()))</code><code class="nohighlight hljs ansi" style="display:block;">3×4←() TensorMap{ComplexF64, ComplexSpace, 2, 0, Vector{ComplexF64}}:
+  -0.87924-0.35814im    0.180869-0.475363im  …   0.100138-0.716283im
+  0.856128+0.768756im   0.114598-0.342496im      0.236268-0.273557im
+ -0.903675+0.393479im  -0.255744+0.229827im     -0.946083+0.491109im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; m2 = permute(m, ((1, 2), ()))</code><code class="nohighlight hljs ansi" style="display:block;">3×4←() TensorMap{ComplexF64, ComplexSpace, 2, 0, Vector{ComplexF64}}:
  codomain: (ℂ^3 ⊗ (ℂ^4)&#39;)
  domain: one(ComplexSpace)
  blocks:
  * Trivial() =&gt; 12×1 reshape(view(::Vector{ComplexF64}, 1:12), 12, 1) with eltype ComplexF64:
-  -1.3636835049434193 + 1.082090502631697im
- -0.44062071739146463 - 0.8668977276805311im
- -0.49799360069430426 - 0.03401301742392012im
-   0.3492689304476049 - 0.5565764868079371im
-  -1.3618670929758325 + 0.5568007232379012im
-   -0.385245088005382 + 0.1662909554292641im
-  0.21308438407102392 + 0.42722686485606653im
-  0.38728353372180174 - 1.1177144634286613im
- -0.41908465148272117 + 0.7048493028827939im
-  -1.1306692028755296 - 1.8565446328765927im
-   0.5738761940916541 + 0.5244068512874432im
- -0.23689174636513322 + 0.713547207241292im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(m2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℂ^3 ⊗ (ℂ^4)&#39;)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(m, 1)</code><code class="nohighlight hljs ansi" style="display:block;">ℂ^3</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(m, 2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℂ^4)&#39;</code></pre><p>Hence, spaces become their corresponding dual space if they are &#39;permuted&#39; from the domain to the codomain or vice versa. Also, spaces in the domain are reported as their dual when probing them with <code>space(A, i)</code>. Generalizing matrix-vector and matrix-matrix multiplication to arbitrary tensor contractions require that the two indices to be contracted have spaces which are each others dual. Knowing this, all the other functionality of tensors with <code>CartesianSpace</code> indices remains the same for tensors with <code>ComplexSpace</code> indices.</p><h2 id="ss_tutorial_symmetries"><a class="docs-heading-anchor" href="#ss_tutorial_symmetries">Symmetries</a><a id="ss_tutorial_symmetries-1"></a><a class="docs-heading-anchor-permalink" href="#ss_tutorial_symmetries" title="Permalink"></a></h2><p>So far, the functionality that we have illustrated seems to be just a convenient (or inconvenient?) wrapper around dense multidimensional arrays, e.g. Julia&#39;s Base <code>Array</code>. More power becomes visible when involving symmetries. With symmetries, we imply that there is some symmetry action defined on every vector space associated with each of the indices of a <code>TensorMap</code>, and the <code>TensorMap</code> is then required to be equivariant, i.e. it acts as an intertwiner between the tensor product representation on the domain and that on the codomain. By Schur&#39;s lemma, this means that the tensor is block diagonal in some basis corresponding to the irreducible representations that can be coupled to by combining the different representations on the different spaces in the domain or codomain. For Abelian symmetries, this does not require a basis change and it just imposes that the tensor has some block sparsity. Let&#39;s clarify all of this with some examples.</p><p>We start with a simple <span>$ℤ₂$</span> symmetry:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V1 = ℤ₂Space(0=&gt;3, 1=&gt;2)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[ℤ₂](…) of dim 5:
+  -0.8792400115789846 - 0.35813980386785926im
+    0.856128350077536 + 0.7687556087867974im
+  -0.9036745329373315 + 0.3934793865136444im
+  0.18086946248956223 - 0.4753634078772927im
+  0.11459822199407971 - 0.34249598463802816im
+ -0.25574438914586944 + 0.22982660644476677im
+   0.6835134387811606 + 1.2969199942969156im
+  0.21864663150815447 + 0.28525906338917906im
+ -0.25015807796146233 - 0.09009498246371107im
+  0.10013781427203376 - 0.7162832624012152im
+  0.23626807556480742 - 0.27355705909944983im
+   -0.946083162201945 + 0.4911093085332466im</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; codomain(m2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℂ^3 ⊗ (ℂ^4)&#39;)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(m, 1)</code><code class="nohighlight hljs ansi" style="display:block;">ℂ^3</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; space(m, 2)</code><code class="nohighlight hljs ansi" style="display:block;">(ℂ^4)&#39;</code></pre><p>Hence, spaces become their corresponding dual space if they are &#39;permuted&#39; from the domain to the codomain or vice versa. Also, spaces in the domain are reported as their dual when probing them with <code>space(A, i)</code>. Generalizing matrix-vector and matrix-matrix multiplication to arbitrary tensor contractions require that the two indices to be contracted have spaces which are each others dual. Knowing this, all the other functionality of tensors with <code>CartesianSpace</code> indices remains the same for tensors with <code>ComplexSpace</code> indices.</p><h2 id="ss_tutorial_symmetries"><a class="docs-heading-anchor" href="#ss_tutorial_symmetries">Symmetries</a><a id="ss_tutorial_symmetries-1"></a><a class="docs-heading-anchor-permalink" href="#ss_tutorial_symmetries" title="Permalink"></a></h2><p>So far, the functionality that we have illustrated seems to be just a convenient (or inconvenient?) wrapper around dense multidimensional arrays, e.g. Julia&#39;s Base <code>Array</code>. More power becomes visible when involving symmetries. With symmetries, we imply that there is some symmetry action defined on every vector space associated with each of the indices of a <code>TensorMap</code>, and the <code>TensorMap</code> is then required to be equivariant, i.e. it acts as an intertwiner between the tensor product representation on the domain and that on the codomain. By Schur&#39;s lemma, this means that the tensor is block diagonal in some basis corresponding to the irreducible representations that can be coupled to by combining the different representations on the different spaces in the domain or codomain. For Abelian symmetries, this does not require a basis change and it just imposes that the tensor has some block sparsity. Let&#39;s clarify all of this with some examples.</p><p>We start with a simple <span>$ℤ₂$</span> symmetry:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V1 = ℤ₂Space(0=&gt;3, 1=&gt;2)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[ℤ₂](…) of dim 5:
  0 =&gt; 3
  1 =&gt; 2</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(V1)</code><code class="nohighlight hljs ansi" style="display:block;">5</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V2 = ℤ₂Space(0=&gt;1, 1=&gt;1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[ℤ₂](…) of dim 2:
  0 =&gt; 1
@@ -275,79 +275,79 @@ Suggestion: check for spelling errors or missing imports.</code></pre><p>As illu
  domain: one(Rep[ℤ₂])
  blocks:
  * Irrep[ℤ₂](0) =&gt; 25×1 reshape(view(::Vector{Float64}, 1:25), 25, 1) with eltype Float64:
-  0.6204300989061753
- -0.2377882243425157
-  1.0844492609512857
-  0.4033848838274867
-  0.8476237489850197
-  1.3221741002616156
-  0.6503787669924962
-  0.6652949557755948
+  0.19006182266234373
+ -0.34955980411706267
+  0.23356429482044214
+  0.21953265508043499
+ -0.08265142321253398
+  0.023774430740440472
+  0.8611898282054616
+  0.9868493030555948
   ⋮
- -0.22346261341422227
-  0.4415661546701682
-  0.0685743295629411
-  0.48817301250409645
-  2.0563683302269893
- -0.2600790526858018
- -1.235881150705135</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">5×5×2 Array{Float64, 3}:
+ -1.0628885500347311
+  0.7060577404879178
+  1.8828596712689425
+ -0.011756658287180552
+  0.22380223903050667
+  0.18891679338468748
+  1.8345576548201319</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">5×5×2 Array{Float64, 3}:
 [:, :, 1] =
-  0.62043   0.403385   0.650379   0.0        0.0
- -0.237788  0.847624   0.665295   0.0        0.0
-  1.08445   1.32217   -0.818192   0.0        0.0
-  0.0       0.0        0.0       -0.784782  -0.0358352
-  0.0       0.0        0.0       -2.65828   -0.408384
+  0.190062   0.219533   0.86119    0.0         0.0
+ -0.34956   -0.0826514  0.986849   0.0         0.0
+  0.233564   0.0237744  1.3148     0.0         0.0
+  0.0        0.0        0.0        1.90258    -1.07149
+  0.0        0.0        0.0       -0.0329789  -1.76429
 
 [:, :, 2] =
- 0.0         0.0        0.0       0.441566    2.05637
- 0.0         0.0        0.0       0.0685743  -0.260079
- 0.0         0.0        0.0       0.488173   -1.23588
- 0.0515364  -1.06345    2.53232   0.0         0.0
- 0.195555   -0.601552  -0.223463  0.0         0.0</code></pre><p>Here, we create a 5-dimensional space <code>V1</code>, which has a three-dimensional subspace associated with charge 0 (the trivial irrep of <span>$ℤ₂$</span>) and a two-dimensional subspace with charge 1 (the non-trivial irrep). Similar for <code>V2</code>, where both subspaces are one-dimensional. Representing the tensor as a dense <code>Array</code>, we see that it is zero in those regions where the charges don&#39;t add to zero (modulo 2). Of course, the <code>Tensor(Map)</code> type in TensorKit.jl won&#39;t store these zero blocks, and only stores the non-zero information, which we can recognize also in the full <code>Array</code> representation.</p><p>From there on, the resulting tensors support all of the same operations as the ones we encountered in the previous examples.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(V1&#39; * V1 * V2);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor C[a, b] := A[a, c, d] * B[c, b, d]</code><code class="nohighlight hljs ansi" style="display:block;">5×5←() TensorMap{Float64, Rep[ℤ₂], 2, 0, Vector{Float64}}:
+  0.0        0.0       0.0       0.706058   0.223802
+  0.0        0.0       0.0       1.88286    0.188917
+  0.0        0.0       0.0      -0.0117567  1.83456
+ -1.37157   -1.31492  -1.97127   0.0        0.0
+ -0.410962   0.51228  -1.06289   0.0        0.0</code></pre><p>Here, we create a 5-dimensional space <code>V1</code>, which has a three-dimensional subspace associated with charge 0 (the trivial irrep of <span>$ℤ₂$</span>) and a two-dimensional subspace with charge 1 (the non-trivial irrep). Similar for <code>V2</code>, where both subspaces are one-dimensional. Representing the tensor as a dense <code>Array</code>, we see that it is zero in those regions where the charges don&#39;t add to zero (modulo 2). Of course, the <code>Tensor(Map)</code> type in TensorKit.jl won&#39;t store these zero blocks, and only stores the non-zero information, which we can recognize also in the full <code>Array</code> representation.</p><p>From there on, the resulting tensors support all of the same operations as the ones we encountered in the previous examples.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; B = randn(V1&#39; * V1 * V2);</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; @tensor C[a, b] := A[a, c, d] * B[c, b, d]</code><code class="nohighlight hljs ansi" style="display:block;">5×5←() TensorMap{Float64, Rep[ℤ₂], 2, 0, Vector{Float64}}:
  codomain: (Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2) ⊗ Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2))
  domain: one(Rep[ℤ₂])
  blocks:
  * Irrep[ℤ₂](0) =&gt; 13×1 reshape(view(::Vector{Float64}, 1:13), 13, 1) with eltype Float64:
- -2.1649896884296083
- -0.08340463606590749
- -1.1459817778784147
-  0.8841685985651627
- -0.9588874636508985
- -4.209779303829768
-  1.6775251783315692
-  1.3793806990917636
- -1.2198326253984197
-  3.7535154362592444
- -1.0695159438095858
-  0.482220882900482
- -1.728024819063167</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, V = svd_compact(permute(A, ((1, 3), (2,))));</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U&#39; * U # should be the identity on the corresponding domain = codomain</code><code class="nohighlight hljs ansi" style="display:block;">5←5 TensorMap{Float64, Rep[ℤ₂], 1, 1, Vector{Float64}}:
+  1.2682614416220979
+  2.7562572240147394
+ -0.2603065399026763
+ -1.6420065940329098
+ -3.1134674274513334
+ -0.18265979916457117
+  0.10849732409164861
+ -0.26834748064784403
+ -1.2849872176306119
+  1.4649392625695126
+  2.90855055836139
+ -2.8007851285060577
+  1.1244729995162985</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U, S, V = svd_compact(permute(A, ((1, 3), (2,))));</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U&#39; * U # should be the identity on the corresponding domain = codomain</code><code class="nohighlight hljs ansi" style="display:block;">5←5 TensorMap{Float64, Rep[ℤ₂], 1, 1, Vector{Float64}}:
  codomain: ⊗(Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2))
  domain: ⊗(Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2))
  blocks:
  * Irrep[ℤ₂](0) =&gt; 3×3 reshape(view(::Vector{Float64}, 1:9), 3, 3) with eltype Float64:
-  1.0          -2.48742e-16  -2.90622e-16
- -2.48742e-16   1.0          -3.43659e-16
- -2.90622e-16  -3.43659e-16   1.0
+  1.0          -2.6541e-16   -4.65251e-16
+ -2.6541e-16    1.0           1.05948e-16
+ -4.65251e-16   1.05948e-16   1.0
 
  * Irrep[ℤ₂](1) =&gt; 2×2 reshape(view(::Vector{Float64}, 10:13), 2, 2) with eltype Float64:
- 1.0          5.15084e-17
- 5.15084e-17  1.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U&#39; * U ≈ one(U&#39;*U)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; P = U * U&#39; # should be a projector</code><code class="nohighlight hljs ansi" style="display:block;">5×2←5×2 TensorMap{Float64, Rep[ℤ₂], 2, 2, Vector{Float64}}:
+ 1.0          1.58447e-16
+ 1.58447e-16  1.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; U&#39; * U ≈ one(U&#39;*U)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; P = U * U&#39; # should be a projector</code><code class="nohighlight hljs ansi" style="display:block;">5×2←5×2 TensorMap{Float64, Rep[ℤ₂], 2, 2, Vector{Float64}}:
  codomain: (Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2) ⊗ Rep[ℤ₂](0 =&gt; 1, 1 =&gt; 1)&#39;)
  domain: (Rep[ℤ₂](0 =&gt; 3, 1 =&gt; 2) ⊗ Rep[ℤ₂](0 =&gt; 1, 1 =&gt; 1)&#39;)
  blocks:
  * Irrep[ℤ₂](0) =&gt; 5×5 reshape(view(::Vector{Float64}, 1:25), 5, 5) with eltype Float64:
-  0.339196     0.0647694   0.379802    0.275111   -0.00342589
-  0.0647694    0.700802   -0.0217708   0.0150036  -0.452531
-  0.379802    -0.0217708   0.78089    -0.160337    0.0258702
-  0.275111     0.0150036  -0.160337    0.879449    0.0663275
- -0.00342589  -0.452531    0.0258702   0.0663275   0.299662
+  0.12419     0.241917   0.159955  -0.156977    0.00399748
+  0.241917    0.734699   0.323545   0.115665    0.135399
+  0.159955    0.323545   0.289485  -0.105291   -0.253634
+ -0.156977    0.115665  -0.105291   0.945524   -0.0490106
+  0.00399748  0.135399  -0.253634  -0.0490106   0.906102
 
  * Irrep[ℤ₂](1) =&gt; 5×5 reshape(view(::Vector{Float64}, 26:50), 5, 5) with eltype Float64:
-  0.0775668    0.257774   -0.00840161  -0.0113334  -0.0700266
-  0.257774     0.870654   -0.127294    -0.0248182  -0.171313
- -0.00840161  -0.127294    0.705941    -0.0899084  -0.428054
- -0.0113334   -0.0248182  -0.0899084    0.0134366   0.0665446
- -0.0700266   -0.171313   -0.428054     0.0665446   0.332401</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; P * P ≈ P</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We also support other abelian symmetries, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = U₁Space(0 =&gt; 2, 1 =&gt; 1, -1 =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁](…) of dim 4:
+  0.538668   0.159281    0.141129    0.41493   -0.17621
+  0.159281   0.422513   -0.0891244  -0.140371  -0.43701
+  0.141129  -0.0891244   0.0825866   0.200404   0.0879975
+  0.41493   -0.140371    0.200404    0.503953   0.133982
+ -0.17621   -0.43701     0.0879975   0.133982   0.45228</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; P * P ≈ P</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>We also support other abelian symmetries, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = U₁Space(0 =&gt; 2, 1 =&gt; 1, -1 =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁](…) of dim 4:
   0 =&gt; 2
   1 =&gt; 1
  -1 =&gt; 1</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(V)</code><code class="nohighlight hljs ansi" style="display:block;">4</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A = randn(V * V, V)</code><code class="nohighlight hljs ansi" style="display:block;">4×4←4 TensorMap{Float64, Rep[U₁], 2, 1, Vector{Float64}}:
@@ -355,42 +355,42 @@ Suggestion: check for spelling errors or missing imports.</code></pre><p>As illu
  domain: ⊗(Rep[U₁](0 =&gt; 2, 1 =&gt; 1, -1 =&gt; 1))
  blocks:
  * Irrep[U₁](0) =&gt; 6×2 reshape(view(::Vector{Float64}, 1:12), 6, 2) with eltype Float64:
- -0.882019  -1.36161
- -1.40906   -0.614019
+  0.382015    0.185566
+  1.58064     0.0445286
   ⋮
- -0.401672  -1.51182
-  0.423643  -2.08673
+ -1.72447    -0.68183
+ -0.0659558  -1.59937
 
  * Irrep[U₁](1) =&gt; 4×1 reshape(view(::Vector{Float64}, 13:16), 4, 1) with eltype Float64:
-  1.1746885334444341
-  1.4984642487778421
- -0.2646598919607795
-  1.8521705170556557
+ -1.1332349981255936
+  0.4312292296639612
+ -0.20694608976610998
+  0.5333814942578413
 
  *   …   [output of 1 more block(s) truncated]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(A)</code><code class="nohighlight hljs ansi" style="display:block;">20</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">4×4×4 Array{Float64, 3}:
 [:, :, 1] =
- -0.882019   1.15855    0.0       0.0
- -1.40906   -0.564651   0.0       0.0
-  0.0        0.0        0.0       0.423643
-  0.0        0.0       -0.401672  0.0
+ 0.382015  0.133508   0.0       0.0
+ 1.58064   0.13713    0.0       0.0
+ 0.0       0.0        0.0      -0.0659558
+ 0.0       0.0       -1.72447   0.0
 
 [:, :, 2] =
- -1.36161    1.21586   0.0       0.0
- -0.614019  -1.9285    0.0       0.0
-  0.0        0.0       0.0      -2.08673
-  0.0        0.0      -1.51182   0.0
+ 0.185566   -0.582955   0.0       0.0
+ 0.0445286   0.631407   0.0       0.0
+ 0.0         0.0        0.0      -1.59937
+ 0.0         0.0       -0.68183   0.0
 
 [:, :, 3] =
- 0.0      0.0      -0.26466  0.0
- 0.0      0.0       1.85217  0.0
- 1.17469  1.49846   0.0      0.0
- 0.0      0.0       0.0      0.0
+  0.0      0.0       -0.206946  0.0
+  0.0      0.0        0.533381  0.0
+ -1.13323  0.431229   0.0       0.0
+  0.0      0.0        0.0       0.0
 
 [:, :, 4] =
- 0.0       0.0       0.0  0.182572
- 0.0       0.0       0.0  1.25984
- 0.0       0.0       0.0  0.0
- 1.45627  -0.118498  0.0  0.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = Rep[U₁ × ℤ₂]((0, 0) =&gt; 2, (1, 1) =&gt; 1, (-1, 0) =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁ × ℤ₂](…) of dim 4:
+  0.0       0.0        0.0  -1.21422
+  0.0       0.0        0.0   0.366543
+  0.0       0.0        0.0   0.0
+ -1.19693  -0.0416522  0.0   0.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = Rep[U₁ × ℤ₂]((0, 0) =&gt; 2, (1, 1) =&gt; 1, (-1, 0) =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁ × ℤ₂](…) of dim 4:
   (0, 0) =&gt; 2
   (1, 1) =&gt; 1
  (-1, 0) =&gt; 1</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(V)</code><code class="nohighlight hljs ansi" style="display:block;">4</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A = randn(V * V, V)</code><code class="nohighlight hljs ansi" style="display:block;">4×4←4 TensorMap{Float64, Rep[U₁ × ℤ₂], 2, 1, Vector{Float64}}:
@@ -398,45 +398,45 @@ Suggestion: check for spelling errors or missing imports.</code></pre><p>As illu
  domain: ⊗(Rep[U₁ × ℤ₂]((0, 0) =&gt; 2, (1, 1) =&gt; 1, (-1, 0) =&gt; 1))
  blocks:
  * Irrep[U₁ × ℤ₂](0, 0) =&gt; 4×2 reshape(view(::Vector{Float64}, 1:8), 4, 2) with eltype Float64:
-  0.541122    2.64202
- -0.0645173  -0.655939
-  0.105671    0.175081
- -1.29997     0.687893
+ -0.367196  -1.19373
+ -0.670229   1.59459
+ -0.426195   1.78339
+  0.736598   0.746708
 
  * Irrep[U₁ × ℤ₂](1, 1) =&gt; 4×1 reshape(view(::Vector{Float64}, 9:12), 4, 1) with eltype Float64:
-  0.7987805846542905
- -1.8245734712654929
- -1.0554007737508562
- -0.7805068710014731
+ -0.5639061404867594
+ -0.27489057800455624
+ -0.8953015628165161
+  2.0604956324429904
 
  * Irrep[U₁ × ℤ₂](-1, 0) =&gt; 4×1 reshape(view(::Vector{Float64}, 13:16), 4, 1) with eltype Float64:
-  0.7792467614209699
-  0.2698982003915516
- -0.36078856381113505
-  0.504192914099318</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(A)</code><code class="nohighlight hljs ansi" style="display:block;">16</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">4×4×4 Array{Float64, 3}:
+  0.5734438013680485
+ -0.6933409455736408
+ -0.01713103722225734
+  0.7068698222958981</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(A)</code><code class="nohighlight hljs ansi" style="display:block;">16</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">4×4×4 Array{Float64, 3}:
 [:, :, 1] =
-  0.541122    0.105671  0.0  0.0
- -0.0645173  -1.29997   0.0  0.0
-  0.0         0.0       0.0  0.0
-  0.0         0.0       0.0  0.0
+ -0.367196  -0.426195  0.0  0.0
+ -0.670229   0.736598  0.0  0.0
+  0.0        0.0       0.0  0.0
+  0.0        0.0       0.0  0.0
 
 [:, :, 2] =
-  2.64202   0.175081  0.0  0.0
- -0.655939  0.687893  0.0  0.0
-  0.0       0.0       0.0  0.0
-  0.0       0.0       0.0  0.0
+ -1.19373  1.78339   0.0  0.0
+  1.59459  0.746708  0.0  0.0
+  0.0      0.0       0.0  0.0
+  0.0      0.0       0.0  0.0
 
 [:, :, 3] =
- 0.0        0.0      -1.0554    0.0
- 0.0        0.0      -0.780507  0.0
- 0.798781  -1.82457   0.0       0.0
- 0.0        0.0       0.0       0.0
+  0.0        0.0       -0.895302  0.0
+  0.0        0.0        2.0605    0.0
+ -0.563906  -0.274891   0.0       0.0
+  0.0        0.0        0.0       0.0
 
 [:, :, 4] =
- 0.0       0.0       0.0  -0.360789
- 0.0       0.0       0.0   0.504193
- 0.0       0.0       0.0   0.0
- 0.779247  0.269898  0.0   0.0</code></pre><p>Here, the <code>dim</code> of a <code>TensorMap</code> returns the number of linearly independent components, i.e.  the number of non-zero entries in the case of an abelian symmetry. Also note that we can use <code>×</code> (obtained as <code>\times+TAB</code>) to combine different symmetry groups. The general space associated with symmetries is a <code>GradedSpace</code>, which is parametrized to the type of symmetry. For a group <code>G</code>, the fully specified type can be obtained as <code>Rep[G]</code>, while for more general sectortypes <code>I</code> it can be constructed as <code>Vect[I]</code>. Furthermore, <code>ℤ₂Space</code> (also <code>Z2Space</code> as non-Unicode alternative) and <code>U₁Space</code> (or <code>U1Space</code>) are just convenient synonyms, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; Rep[U₁](0 =&gt; 3, 1 =&gt; 2, -1 =&gt; 1) == U1Space(-1 =&gt; 1, 1 =&gt; 2, 0 =&gt; 3)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = U₁Space(1 =&gt; 2, 0 =&gt; 3, -1 =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁](…) of dim 6:
+ 0.0        0.0       0.0  -0.017131
+ 0.0        0.0       0.0   0.70687
+ 0.0        0.0       0.0   0.0
+ 0.573444  -0.693341  0.0   0.0</code></pre><p>Here, the <code>dim</code> of a <code>TensorMap</code> returns the number of linearly independent components, i.e.  the number of non-zero entries in the case of an abelian symmetry. Also note that we can use <code>×</code> (obtained as <code>\times+TAB</code>) to combine different symmetry groups. The general space associated with symmetries is a <code>GradedSpace</code>, which is parametrized to the type of symmetry. For a group <code>G</code>, the fully specified type can be obtained as <code>Rep[G]</code>, while for more general sectortypes <code>I</code> it can be constructed as <code>Vect[I]</code>. Furthermore, <code>ℤ₂Space</code> (also <code>Z2Space</code> as non-Unicode alternative) and <code>U₁Space</code> (or <code>U1Space</code>) are just convenient synonyms, e.g.</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; Rep[U₁](0 =&gt; 3, 1 =&gt; 2, -1 =&gt; 1) == U1Space(-1 =&gt; 1, 1 =&gt; 2, 0 =&gt; 3)</code><code class="nohighlight hljs ansi" style="display:block;">true</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; V = U₁Space(1 =&gt; 2, 0 =&gt; 3, -1 =&gt; 1)</code><code class="nohighlight hljs ansi" style="display:block;">Rep[U₁](…) of dim 6:
   0 =&gt; 3
   1 =&gt; 2
  -1 =&gt; 1</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; for s in sectors(V)
@@ -451,79 +451,79 @@ Suggestion: check for spelling errors or missing imports.</code></pre><p>As illu
  domain: ⊗(Rep[SU₂](0 =&gt; 2, 1/2 =&gt; 1, 1 =&gt; 1))
  blocks:
  * Irrep[SU₂](0) =&gt; 6×2 reshape(view(::Vector{Float64}, 1:12), 6, 2) with eltype Float64:
- 0.493938  -0.285221
- 0.658618  -0.400541
- ⋮
- 0.296934  -1.1393
- 2.88395    0.649448
+ -0.501434  0.762131
+ -1.01893   0.38956
+  ⋮
+  0.349603  1.56866
+  0.567134  0.792079
 
  * Irrep[SU₂](1/2) =&gt; 6×1 reshape(view(::Vector{Float64}, 13:18), 6, 1) with eltype Float64:
-  0.6750240868666112
- -1.3554579317964401
+  0.3238693149734303
+  0.7714699898968155
   ⋮
-  1.739530251498269
- -0.03149172541454238
+ -0.17672697975622303
+  0.45024603836104926
 
  *   …   [output of 1 more block(s) truncated]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; dim(A)</code><code class="nohighlight hljs ansi" style="display:block;">24</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; convert(Array, A)</code><code class="nohighlight hljs ansi" style="display:block;">7×7×7 Array{Float64, 3}:
 [:, :, 1] =
- 0.493938  0.212444   0.0       0.0       0.0       0.0      0.0
- 0.658618  2.23518    0.0       0.0       0.0       0.0      0.0
- 0.0       0.0        0.0       0.209964  0.0       0.0      0.0
- 0.0       0.0       -0.209964  0.0       0.0       0.0      0.0
- 0.0       0.0        0.0       0.0       0.0       0.0      1.66505
- 0.0       0.0        0.0       0.0       0.0      -1.66505  0.0
- 0.0       0.0        0.0       0.0       1.66505   0.0      0.0
+ -0.501434  -0.979971   0.0       0.0       0.0        0.0       0.0
+ -1.01893   -1.55299    0.0       0.0       0.0        0.0       0.0
+  0.0        0.0        0.0       0.247206  0.0        0.0       0.0
+  0.0        0.0       -0.247206  0.0       0.0        0.0       0.0
+  0.0        0.0        0.0       0.0       0.0        0.0       0.327435
+  0.0        0.0        0.0       0.0       0.0       -0.327435  0.0
+  0.0        0.0        0.0       0.0       0.327435   0.0       0.0
 
 [:, :, 2] =
- -0.285221  -1.17408   0.0        0.0       0.0        0.0       0.0
- -0.400541  -0.736061  0.0        0.0       0.0        0.0       0.0
-  0.0        0.0       0.0       -0.805604  0.0        0.0       0.0
-  0.0        0.0       0.805604   0.0       0.0        0.0       0.0
-  0.0        0.0       0.0        0.0       0.0        0.0       0.374959
-  0.0        0.0       0.0        0.0       0.0       -0.374959  0.0
-  0.0        0.0       0.0        0.0       0.374959   0.0       0.0
+ 0.762131  -0.340271   0.0      0.0      0.0        0.0       0.0
+ 0.38956   -0.58318    0.0      0.0      0.0        0.0       0.0
+ 0.0        0.0        0.0      1.10921  0.0        0.0       0.0
+ 0.0        0.0       -1.10921  0.0      0.0        0.0       0.0
+ 0.0        0.0        0.0      0.0      0.0        0.0       0.457307
+ 0.0        0.0        0.0      0.0      0.0       -0.457307  0.0
+ 0.0        0.0        0.0      0.0      0.457307   0.0       0.0
 
 [:, :, 3] =
- 0.0        0.0       0.433649  0.0      0.0         0.0        0.0
- 0.0        0.0      -0.884983  0.0      0.0         0.0        0.0
- 0.675024  -1.35546   0.0       0.0      0.0        -0.0181818  0.0
- 0.0        0.0       0.0       0.0      0.0257129   0.0        0.0
- 0.0        0.0       0.0       1.42032  0.0         0.0        0.0
- 0.0        0.0      -1.00432   0.0      0.0         0.0        0.0
- 0.0        0.0       0.0       0.0      0.0         0.0        0.0
+ 0.0       0.0       1.36574    0.0        0.0       0.0      0.0
+ 0.0       0.0      -1.6155     0.0        0.0       0.0      0.0
+ 0.323869  0.77147   0.0        0.0        0.0       0.25995  0.0
+ 0.0       0.0       0.0        0.0       -0.367624  0.0      0.0
+ 0.0       0.0       0.0       -0.144297   0.0       0.0      0.0
+ 0.0       0.0       0.102033   0.0        0.0       0.0      0.0
+ 0.0       0.0       0.0        0.0        0.0       0.0      0.0
 
 [:, :, 4] =
- 0.0        0.0       0.0       0.433649  0.0  0.0         0.0
- 0.0        0.0       0.0      -0.884983  0.0  0.0         0.0
- 0.0        0.0       0.0       0.0       0.0  0.0        -0.0257129
- 0.675024  -1.35546   0.0       0.0       0.0  0.0181818   0.0
- 0.0        0.0       0.0       0.0       0.0  0.0         0.0
- 0.0        0.0       0.0       1.00432   0.0  0.0         0.0
- 0.0        0.0      -1.42032   0.0       0.0  0.0         0.0
+ 0.0       0.0      0.0        1.36574   0.0   0.0      0.0
+ 0.0       0.0      0.0       -1.6155    0.0   0.0      0.0
+ 0.0       0.0      0.0        0.0       0.0   0.0      0.367624
+ 0.323869  0.77147  0.0        0.0       0.0  -0.25995  0.0
+ 0.0       0.0      0.0        0.0       0.0   0.0      0.0
+ 0.0       0.0      0.0       -0.102033  0.0   0.0      0.0
+ 0.0       0.0      0.144297   0.0       0.0   0.0      0.0
 
 [:, :, 5] =
-  0.0       0.0        0.0        0.0  -0.302564   0.0      0.0
-  0.0       0.0        0.0        0.0  -0.329912   0.0      0.0
-  0.0       0.0       -0.0675796  0.0   0.0        0.0      0.0
-  0.0       0.0        0.0        0.0   0.0        0.0      0.0
- -0.289707  0.866244   0.0        0.0   0.0       -2.22394  0.0
-  0.0       0.0        0.0        0.0   2.22394    0.0      0.0
-  0.0       0.0        0.0        0.0   0.0        0.0      0.0
+ 0.0        0.0        0.0       0.0  -0.498285   0.0       0.0
+ 0.0        0.0        0.0       0.0  -1.34444    0.0       0.0
+ 0.0        0.0       -0.026832  0.0   0.0        0.0       0.0
+ 0.0        0.0        0.0       0.0   0.0        0.0       0.0
+ 0.0839982  0.182819   0.0       0.0   0.0       -0.512954  0.0
+ 0.0        0.0        0.0       0.0   0.512954   0.0       0.0
+ 0.0        0.0        0.0       0.0   0.0        0.0       0.0
 
 [:, :, 6] =
-  0.0       0.0        0.0        0.0       0.0      -0.302564   0.0
-  0.0       0.0        0.0        0.0       0.0      -0.329912   0.0
-  0.0       0.0        0.0       -0.047786  0.0       0.0        0.0
-  0.0       0.0       -0.047786   0.0       0.0       0.0        0.0
-  0.0       0.0        0.0        0.0       0.0       0.0       -2.22394
- -0.289707  0.866244   0.0        0.0       0.0       0.0        0.0
-  0.0       0.0        0.0        0.0       2.22394   0.0        0.0
+ 0.0        0.0        0.0         0.0        0.0       -0.498285   0.0
+ 0.0        0.0        0.0         0.0        0.0       -1.34444    0.0
+ 0.0        0.0        0.0        -0.0189731  0.0        0.0        0.0
+ 0.0        0.0       -0.0189731   0.0        0.0        0.0        0.0
+ 0.0        0.0        0.0         0.0        0.0        0.0       -0.512954
+ 0.0839982  0.182819   0.0         0.0        0.0        0.0        0.0
+ 0.0        0.0        0.0         0.0        0.512954   0.0        0.0
 
 [:, :, 7] =
-  0.0       0.0       0.0   0.0        0.0  0.0      -0.302564
-  0.0       0.0       0.0   0.0        0.0  0.0      -0.329912
-  0.0       0.0       0.0   0.0        0.0  0.0       0.0
-  0.0       0.0       0.0  -0.0675796  0.0  0.0       0.0
-  0.0       0.0       0.0   0.0        0.0  0.0       0.0
-  0.0       0.0       0.0   0.0        0.0  0.0      -2.22394
- -0.289707  0.866244  0.0   0.0        0.0  2.22394   0.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; norm(A) ≈ norm(convert(Array, A))</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>In this case, the full <code>Array</code> representation of the tensor has again many zeros, but it is less obvious to recognize the dense blocks, as there are additional zeros and the numbers in the original tensor data do not match with those in the <code>Array</code>. The reason is of course that the original tensor data now needs to be transformed with a construction known as fusion trees, which are made up out of the Clebsch-Gordan coefficients of the group. Indeed, note that the non-zero subblocks are also no longer labeled by a list of sectors, but by pairs of fusion trees. This will be explained further in the manual. However, the Clebsch-Gordan coefficients of the group are only needed to actually convert a tensor to an <code>Array</code>. For working with tensors with <code>SU₂Space</code> indices, e.g. contracting or factorizing them, the Clebsch-Gordan coefficients are never needed explicitly. Instead, recoupling relations are used to symbolically manipulate the basis of fusion trees, and this only requires what is known as the topological data of the group (or its representation theory).</p><p>In fact, this formalism extends beyond the case of group representations on vector spaces, and can also deal with super vector spaces (to describe fermions) and more general (unitary) fusion categories. Support for all of these generalizations is present in TensorKit.jl. Indeed, all of these concepts will be explained throughout the remainder of this manual, including several details regarding their implementation. However, to just use tensors and their manipulations (contractions, factorizations, ...) in higher level algorithms (e.g. tensor network algorithms), one does not need to know or understand most of these details, and one can immediately refer to the general interface of the <code>TensorMap</code> type, discussed on the <a href="../tensors/#s_tensors">last page</a>. Adhering to this interface should yield code and algorithms that are oblivious to the underlying symmetries and can thus work with arbitrary symmetric tensors.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../intro/">« Introduction</a><a class="docs-footer-nextpage" href="../spaces/">Vector spaces »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 17:15">Friday 18 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+ 0.0        0.0       0.0   0.0       0.0  0.0       -0.498285
+ 0.0        0.0       0.0   0.0       0.0  0.0       -1.34444
+ 0.0        0.0       0.0   0.0       0.0  0.0        0.0
+ 0.0        0.0       0.0  -0.026832  0.0  0.0        0.0
+ 0.0        0.0       0.0   0.0       0.0  0.0        0.0
+ 0.0        0.0       0.0   0.0       0.0  0.0       -0.512954
+ 0.0839982  0.182819  0.0   0.0       0.0  0.512954   0.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; norm(A) ≈ norm(convert(Array, A))</code><code class="nohighlight hljs ansi" style="display:block;">true</code></pre><p>In this case, the full <code>Array</code> representation of the tensor has again many zeros, but it is less obvious to recognize the dense blocks, as there are additional zeros and the numbers in the original tensor data do not match with those in the <code>Array</code>. The reason is of course that the original tensor data now needs to be transformed with a construction known as fusion trees, which are made up out of the Clebsch-Gordan coefficients of the group. Indeed, note that the non-zero subblocks are also no longer labeled by a list of sectors, but by pairs of fusion trees. This will be explained further in the manual. However, the Clebsch-Gordan coefficients of the group are only needed to actually convert a tensor to an <code>Array</code>. For working with tensors with <code>SU₂Space</code> indices, e.g. contracting or factorizing them, the Clebsch-Gordan coefficients are never needed explicitly. Instead, recoupling relations are used to symbolically manipulate the basis of fusion trees, and this only requires what is known as the topological data of the group (or its representation theory).</p><p>In fact, this formalism extends beyond the case of group representations on vector spaces, and can also deal with super vector spaces (to describe fermions) and more general (unitary) fusion categories. Support for all of these generalizations is present in TensorKit.jl. Indeed, all of these concepts will be explained throughout the remainder of this manual, including several details regarding their implementation. However, to just use tensors and their manipulations (contractions, factorizations, ...) in higher level algorithms (e.g. tensor network algorithms), one does not need to know or understand most of these details, and one can immediately refer to the general interface of the <code>TensorMap</code> type, discussed on the <a href="../tensors/#s_tensors">last page</a>. Adhering to this interface should yield code and algorithms that are oblivious to the underlying symmetries and can thus work with arbitrary symmetric tensors.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../intro/">« Introduction</a><a class="docs-footer-nextpage" href="../spaces/">Vector spaces »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 18 December 2026 17:56">Friday 18 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
