@@ -3,9 +3,8 @@
 
 Supertype for structures containing the data for a tree transformation.
 
-The transformers only store how subblocks map onto each other in terms of their positions in
-[`StridedSubblocks`](@ref) (the canonical order of [`fusiontrees`](@ref)), together with the recoupling
-coefficients, and are therefore independent of the sectortype once constructed. The
+Dense CPU transformers store executable traversals and coefficients. Other transformers
+describe the mapping by position in [`fusiontrees`](@ref) for backend-specific kernels. The
 transformation is that of `permutedims(conjsrc ? conj(tsrc) : tsrc, p)` where `p` indexes the legs
 of `tsrc` itself; when `conjsrc` is `true` the fusion trees that are transformed are those of
 `adjoint(space(tsrc))`, which read the subblocks of `tsrc` with the tree pair swapped.
@@ -32,6 +31,86 @@ function recoupling_scalartype(::Type{A}, ::Type{Tₛ}) where {A, Tₛ <: Number
     T = scalartype(A)
     T <: BlasFloat || return Tₛ
     return Tₛ <: Real ? real(T) : complex(T)
+end
+
+# Terms in a group share a traversal. Offsets address the current tensor buffers,
+# so the cache holds no tensor storage. Apply β only on the first term of a row.
+struct TransformTerm{T}
+    coeff::T
+    dst::Int
+    src::Int
+end
+
+struct TransformGroup{T, N}
+    plan::Strided.MapPlan{N, 2}
+    initial::Vector{TransformTerm{T}}
+    updates::Vector{TransformTerm{T}}
+end
+
+# The cache key distinguishes executable CPU layouts from the positional
+# transformers used for device packing and other backends.
+struct DenseLayout{D, S} end
+VectorInterface.scalartype(::Type{DenseLayout{D, S}}) where {D, S} = D
+
+struct DenseTreeTransformer{T, N} <: TreeTransformer
+    groups::Vector{TransformGroup{T, N}}
+    conjsrc::Bool
+end
+
+_prepare_transform(::Type, transformer, p, conjsrc) = transformer
+function _prepare_transform(::Type{DenseLayout{D, S}}, transformer, p, conjsrc) where {D, S}
+    elsizes = (Base.elsize(Vector{D}), Base.elsize(Vector{S}))
+    return DenseTreeTransformer(
+        scalartype(transformer), transformer.data, transformer.structure_dst,
+        transformer.structure_src, linearize(p), conjsrc, elsizes
+    )
+end
+
+function DenseTreeTransformer(
+        ::Type{T}, data, dst::Vector{StridedStructure{N}}, src, perm, conjsrc, elsizes
+    ) where {T, N}
+    groups = TransformGroup{T, N}[]
+    lookup = Dict{NTuple{3, Dims{N}}, Int}()
+    for (U, rows, cols) in data
+        dims = dst[first(rows)][1]
+        for (j, idst) in enumerate(rows)
+            _, sd, od = dst[idst]
+            # Strides of singleton axes do not distinguish traversals.
+            sd = map((n, s) -> n == 1 ? 0 : s, dims, sd)
+            for (i, isrc) in enumerate(cols)
+                _, ss, os = src[isrc]
+                aligned = ntuple(d -> dims[d] == 1 ? 0 : ss[perm[d]], Val(N))
+                key = (dims, sd, aligned)
+                index = get!(lookup, key) do
+                    plan = Strided.MapPlan(dims, (sd, aligned); elsizes)
+                    push!(groups, TransformGroup(plan, TransformTerm{T}[], TransformTerm{T}[]))
+                    return length(groups)
+                end
+                group = groups[index]
+                c = U isa Number ? U : U[j, i]
+                push!(i == 1 ? group.initial : group.updates, TransformTerm{T}(c, od, os))
+            end
+        end
+    end
+    # The vectors live for the lifetime of the transformer cache. Drop spare
+    # capacity from incremental construction, especially for small groups.
+    for (i, g) in pairs(groups)
+        # Disjoint ranges of destination offsets can run in parallel.
+        sort!(g.initial; by = _destination)
+        sort!(g.updates; by = _destination)
+        groups[i] = TransformGroup(g.plan, copy(g.initial), copy(g.updates))
+    end
+    return DenseTreeTransformer(groups, conjsrc)
+end
+
+_destination(term::TransformTerm) = term.dst
+
+function MemoizationKit.cachesize(t::DenseTreeTransformer)
+    bytes = sizeof(t) + sizeof(t.groups)
+    for group in t.groups
+        bytes += _cache_payload_size(group.initial) + _cache_payload_size(group.updates)
+    end
+    return bytes
 end
 
 # (coefficient, destination position, source position)
@@ -189,7 +268,7 @@ Compute the workspace size required to pack, recouple and unpack the largest mul
 block, i.e. `prod(sz_src) * (rows + cols)` where `(rows, cols) = size(U)` is the size of
 the recoupling matrix.
 """
-buffersize(::UniqueTreeTransformer) = 0
+buffersize(::Union{DenseTreeTransformer, UniqueTreeTransformer}) = 0
 function buffersize(transformer::GenericTreeTransformer)
     structure_src = transformer.structure_src
     return maximum(transformer.data; init = 0) do (U, _, inds_src)
@@ -197,20 +276,22 @@ function buffersize(transformer::GenericTreeTransformer)
     end
 end
 
-function treetransformertype(::Type{A}, Vdst, Vsrc) where {A}
+function treetransformertype(::Type{A}, Vdst, Vsrc, unique = FusionStyle(sectortype(Vdst)) == UniqueFusion()) where {A}
     I = sectortype(Vdst)
     T = recoupling_scalartype(A, sectorscalartype(I))
     N = numind(Vdst)
-    return FusionStyle(I) == UniqueFusion() ? UniqueTreeTransformer{T, N} : GenericTreeTransformer{T, N}
+    A <: DenseLayout && return DenseTreeTransformer{T, N}
+    return unique ? UniqueTreeTransformer{T, N} : GenericTreeTransformer{T, N}
 end
 
 function TreeTransformer(
         ::Type{A}, transform::Function, p, Vdst::HomSpace{S}, Vsrc::HomSpace{S}, conjsrc::Bool
     ) where {A, S}
     I = sectortype(Vdst)
-    return FusionStyle(I) == UniqueFusion() ?
+    positional = FusionStyle(I) == UniqueFusion() ?
         UniqueTreeTransformer(A, transform, p, Vdst, Vsrc, conjsrc) :
         GenericTreeTransformer(A, transform, p, Vdst, Vsrc, conjsrc)
+    return _prepare_transform(A, positional, p, conjsrc)
 end
 
 # the recoupling coefficients `U` followed by the twist factor `θ`; a twisted recoupling matrix
@@ -270,7 +351,7 @@ end
 MemoizationKit.cachesize(t::TraceTransformer) = _cache_generic_size(t)
 
 VectorInterface.scalartype(
-    ::Type{<:Union{UniqueTreeTransformer{T}, GenericTreeTransformer{T}, TraceTransformer{T}}}
+    ::Type{<:Union{DenseTreeTransformer{T}, UniqueTreeTransformer{T}, GenericTreeTransformer{T}, TraceTransformer{T}}}
 ) where {T} = T
 
 function TraceTransformer(::Type{A}, Vdst::HomSpace, Vsrc::HomSpace, p::Index2Tuple, q::Index2Tuple) where {A}
@@ -360,12 +441,13 @@ end
 @cached function treetwister(
         A::Type{TA}, Vdst::TensorMapSpace, Vsrc::TensorMapSpace, p::Index2Tuple, conjsrc::Bool,
         twistmask::NTuple{N, Bool}, inv::Bool
-    )::UniqueTreeTransformer{recoupling_scalartype(A, sectorscalartype(sectortype(Vdst))), N} where {TA, N}
+    )::treetransformertype(A, Vdst, Vsrc, true) where {TA, N}
     # the twist mask is attached to the legs, so it follows the same relabeling as the levels in `treebraider`
     Vsrc′ = conjsrc ? Vsrc' : Vsrc
     twistmask′ = conjsrc ? TupleTools.getindices(twistmask, adjointtensorindices(Vsrc′, allind(Vsrc′))) : twistmask
     fusiontreetwister(f) = twist(f, twistmask′; inv)
-    return UniqueTreeTransformer(A, fusiontreetwister, p, Vdst, Vsrc, conjsrc)
+    positional = UniqueTreeTransformer(A, fusiontreetwister, p, Vdst, Vsrc, conjsrc)
+    return _prepare_transform(A, positional, p, conjsrc)
 end
 
 """
