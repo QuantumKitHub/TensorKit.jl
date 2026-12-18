@@ -47,6 +47,19 @@ struct TransformGroup{T, N}
     updates::Vector{TransformTerm{T}}
 end
 
+# A column transfer refers to a shared layout plan and an offset in the tensor.
+struct ColumnTransfer
+    plan::Int
+    offset::Int
+end
+
+struct BufferedTransform{T}
+    U::Matrix{T}
+    blocksize::Int
+    pack::Vector{ColumnTransfer}
+    unpack::Vector{ColumnTransfer}
+end
+
 # The cache key distinguishes executable CPU layouts from the positional
 # transformers used for device packing and other backends.
 struct DenseLayout{D, S} end
@@ -54,6 +67,9 @@ VectorInterface.scalartype(::Type{DenseLayout{D, S}}) where {D, S} = D
 
 struct DenseTreeTransformer{T, N} <: TreeTransformer
     groups::Vector{TransformGroup{T, N}}
+    buffered::Vector{BufferedTransform{T}}
+    transfers::Vector{Strided.MapPlan{N, 2}}
+    bufsize::Int
     conjsrc::Bool
 end
 
@@ -71,13 +87,38 @@ function DenseTreeTransformer(
     ) where {T, N}
     groups = TransformGroup{T, N}[]
     lookup = Dict{NTuple{3, Dims{N}}, Int}()
+    buffered = BufferedTransform{T}[]
+    transfers = Strided.MapPlan{N, 2}[]
+    transfer_ids = empty(lookup)
+    bufsize = 0
     for (U, rows, cols) in data
         dims = dst[first(rows)][1]
+        # Recoupling matrices are square. Beyond 2×2, pack once per input
+        # and unpack once per output instead of traversing every pair.
+        if U isa AbstractMatrix && length(U) > 4
+            blocksize = prod(dims)
+            bufsize = max(bufsize, blocksize * sum(size(U)))
+            contiguous = Base.size_to_strides(1, dims...)
+            pack = map(cols) do i
+                _, ss, os = src[i]
+                aligned = ntuple(d -> ss[perm[d]], Val(N))
+                _column_transfer!(transfers, transfer_ids, dims, contiguous, aligned, os, elsizes)
+            end
+            unpack = map(rows) do j
+                _, sd, od = dst[j]
+                _column_transfer!(transfers, transfer_ids, dims, sd, contiguous, od, (elsizes[1], elsizes[1]))
+            end
+            push!(buffered, BufferedTransform(U, blocksize, pack, unpack))
+            continue
+        end
         for (j, idst) in enumerate(rows)
             _, sd, od = dst[idst]
             # Strides of singleton axes do not distinguish traversals.
             sd = map((n, s) -> n == 1 ? 0 : s, dims, sd)
+            initial = true
             for (i, isrc) in enumerate(cols)
+                c = U isa Number ? U : U[j, i]
+                U isa AbstractMatrix && iszero(c) && continue
                 _, ss, os = src[isrc]
                 aligned = ntuple(d -> dims[d] == 1 ? 0 : ss[perm[d]], Val(N))
                 key = (dims, sd, aligned)
@@ -87,8 +128,8 @@ function DenseTreeTransformer(
                     return length(groups)
                 end
                 group = groups[index]
-                c = U isa Number ? U : U[j, i]
-                push!(i == 1 ? group.initial : group.updates, TransformTerm{T}(c, od, os))
+                push!(initial ? group.initial : group.updates, TransformTerm{T}(c, od, os))
+                initial = false
             end
         end
     end
@@ -100,13 +141,25 @@ function DenseTreeTransformer(
         sort!(g.updates; by = _destination)
         groups[i] = TransformGroup(g.plan, copy(g.initial), copy(g.updates))
     end
-    return DenseTreeTransformer(groups, conjsrc)
+    return DenseTreeTransformer(groups, buffered, transfers, bufsize, conjsrc)
+end
+
+function _column_transfer!(plans, ids, dims, sd, ss, offset, elsizes)
+    id = get!(ids, (dims, sd, ss)) do
+        push!(plans, Strided.MapPlan(dims, (sd, ss); elsizes))
+        return length(plans)
+    end
+    return ColumnTransfer(id, offset)
 end
 
 _destination(term::TransformTerm) = term.dst
 
 function MemoizationKit.cachesize(t::DenseTreeTransformer)
-    bytes = sizeof(t) + sizeof(t.groups)
+    bytes = sizeof(t) + sizeof(t.groups) + sizeof(t.buffered) + sizeof(t.transfers)
+    # Recoupling matrices are accounted for by the recouplingmatrix cache.
+    for block in t.buffered
+        bytes += sizeof(block.pack) + sizeof(block.unpack)
+    end
     for group in t.groups
         bytes += _cache_payload_size(group.initial) + _cache_payload_size(group.updates)
     end
@@ -264,11 +317,13 @@ end
 """
     buffersize(transformer::TreeTransformer) -> Int
 
-Compute the workspace size required to pack, recouple and unpack the largest multi-tree
+Compute the workspace size required to pack, recouple and unpack the largest buffered
 block, i.e. `prod(sz_src) * (rows + cols)` where `(rows, cols) = size(U)` is the size of
-the recoupling matrix.
+the recoupling matrix. Dense CPU transformers handle matrices up to 2×2 directly
+and need no workspace for those blocks.
 """
-buffersize(::Union{DenseTreeTransformer, UniqueTreeTransformer}) = 0
+buffersize(::UniqueTreeTransformer) = 0
+buffersize(t::DenseTreeTransformer) = t.bufsize
 function buffersize(transformer::GenericTreeTransformer)
     structure_src = transformer.structure_src
     return maximum(transformer.data; init = 0) do (U, _, inds_src)
