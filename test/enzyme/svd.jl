@@ -43,5 +43,5 @@ eltypes = (Float64, ComplexF64)
     ΔUSVᴴtrunc = EnzymeTestUtils.rand_tangent(USVᴴtrunc)
     remove_svd_gauge_dependence!(ΔUSVᴴtrunc[1], ΔUSVᴴtrunc[3], USVᴴtrunc...)
     EnzymeTestUtils.test_reverse(svd_trunc_no_error, Duplicated, (t, Duplicated), (alg, Const); output_tangent = ΔUSVᴴtrunc, atol, rtol)
-    EnzymeTestUtils.test_forward(svd_trunc_no_error, Duplicated, (t, Duplicated), (alg, Const); atol, rtol)
+    EnzymeTestUtils.test_forward(svd_trunc_no_error, Duplicated, (t, Duplicated), (alg, Const); atol, rtol, runtime_activity = true)
 end

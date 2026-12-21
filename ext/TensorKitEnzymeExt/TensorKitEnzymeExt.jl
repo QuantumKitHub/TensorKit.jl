@@ -3,6 +3,7 @@ module TensorKitEnzymeExt
 using Enzyme
 using TensorKit
 import TensorKit as TK
+import TK.Factorizations: truncate_domain!, truncate_diagonal!, truncate_codomain!
 using TensorKit: subblock, block
 using VectorInterface
 using TensorOperations: TensorOperations, IndexTuple, Index2Tuple, linearize
@@ -31,5 +32,6 @@ include("linalg.jl")
 include("indexmanipulations.jl")
 include("tensoroperations.jl")
 include("planaroperations.jl")
+include("factorizations.jl")
 
 end
