@@ -56,6 +56,26 @@ TAs = is_ci ? (Duplicated,) : (Const, Duplicated)
                 end
             end
         end
+        symmetricbraiding && @timedtestset "trace_permute! of a DiagonalTensorMap" begin
+            W = V[4]'
+            for TD in unique((T, real(T))), q in (((1,), (2,)), ((2,), (1,)))
+                D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+                p = ((), ())
+                C = randn!(TensorOperations.tensoralloc_add(T, TensorMap(D), p, false, Val(false)))
+                EnzymeTestUtils.test_reverse(
+                    TensorKit.trace_permute!, Duplicated,
+                    (copy(C), Duplicated), (D, Duplicated), (p, Const), (q, Const),
+                    (randn(T), Active), (randn(T), Active), (TensorOperations.DefaultBackend(), Const);
+                    atol, rtol, testset_name = "trace_permute! reverse D::$TD, q = $q"
+                )
+                EnzymeTestUtils.test_forward(
+                    TensorKit.trace_permute!, Duplicated,
+                    (copy(C), Duplicated), (D, Duplicated), (p, Const), (q, Const),
+                    (randn(T), Duplicated), (randn(T), Duplicated), (TensorOperations.DefaultBackend(), Const);
+                    atol, rtol, testset_name = "trace_permute! forward D::$TD, q = $q"
+                )
+            end
+        end
         @timedtestset "planartrace!" begin
             # a random planar trace with at least one remaining leg and one traced pair, or `nothing`
             # for multifusion sectors whose random spaces have mismatched units, or empty output

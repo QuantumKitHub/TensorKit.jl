@@ -136,22 +136,46 @@ eltypes = (Float64, ComplexF64)
         end
         symmetricbraiding && @timedtestset "tensoradd!" begin
             A = randn(T, V[1] ⊗ V[2] ← (V[3] ⊗ V[4] ⊗ V[5])')
+            D = DiagonalTensorMap(randn(T, reduceddim(V[4]')), V[4]')
             ba = ((TensorOperations.DefaultBackend(), Const), (TensorOperations.DefaultAllocator(), Const))
-            pA = randindextuple(numind(A))
-            for conjA in (false, true)
-                C = randn!(TensorOperations.tensoralloc_add(T, A, pA, conjA, Val(false)))
+            for (A_, pA) in ((A, randindextuple(numind(A))), (D, ((2,), (1,)))), conjA in (false, true)
+                C = randn!(TensorOperations.tensoralloc_add(T, A_, pA, conjA, Val(false)))
                 EnzymeTestUtils.test_reverse(
                     TensorOperations.tensoradd!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                    (copy(C), Duplicated), (A_, Duplicated), (pA, Const), (conjA, Const),
                     (randn(T), Active), (randn(T), Active), ba...;
-                    atol, rtol, testset_name = "tensoradd! reverse conjA = $conjA"
+                    atol, rtol, testset_name = "tensoradd! reverse $(typeof(A_).name.name) conjA = $conjA"
                 )
                 EnzymeTestUtils.test_forward(
                     TensorOperations.tensoradd!, Duplicated,
-                    (copy(C), Duplicated), (A, Duplicated), (pA, Const), (conjA, Const),
+                    (copy(C), Duplicated), (A_, Duplicated), (pA, Const), (conjA, Const),
                     (randn(T), Duplicated), (randn(T), Duplicated), ba...;
-                    atol, rtol, testset_name = "tensoradd! forward conjA = $conjA"
+                    atol, rtol, testset_name = "tensoradd! forward $(typeof(A_).name.name) conjA = $conjA"
                 )
+            end
+        end
+        symmetricbraiding && @timedtestset "blas_contract! with DiagonalTensorMap" begin
+            W = V[4]'
+            M = randn(T, V[1] ⊗ V[2] ← W)
+            # the diagonal tensor as the first and as the second argument, real or not
+            for TD in unique((T, real(T)))
+                D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+                for (A, pA, B, pB, pAB) in (
+                        (D, ((1,), (2,)), copy(M'), ((1,), (2, 3)), ((1,), (2, 3))),
+                        (M, ((1, 2), (3,)), D, ((1,), (2,)), ((1, 2), (3,))),
+                    )
+                    C = randn!(TensorOperations.tensoralloc_contract(T, A, pA, false, B, pB, false, pAB, Val(false)))
+                    EnzymeTestUtils.test_reverse(
+                        TensorKit.blas_contract!, Duplicated,
+                        (C, Duplicated), (A, Duplicated), (pA, Const),
+                        (B, Duplicated), (pB, Const), (pAB, Const),
+                        (randn(T), Active), (randn(T), Active),
+                        (TensorOperations.DefaultBackend(), Const),
+                        (TensorOperations.DefaultAllocator(), Const);
+                        atol, rtol,
+                        testset_name = "blas_contract! reverse $(typeof(A).name.name) × $(typeof(B).name.name), D::$TD",
+                    )
+                end
             end
         end
     end

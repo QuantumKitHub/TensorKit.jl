@@ -31,4 +31,12 @@ fTβs = is_ci ? (Duplicated,) : (Duplicated, Const)
             EnzymeTestUtils.test_forward(TensorKit.permute!, Duplicated, (C, Duplicated), (A, Duplicated), (p, Const), (α, Tα), (β, Tβ); atol, rtol, testset_name = "permute! forward Tα: $Tα, Tβ: $Tβ")
         end
     end
+    symmetricbraiding && @timedtestset "permute! of a DiagonalTensorMap" begin
+        W = V[4]'
+        for TD in unique((T, real(T))), p in (((2,), (1,)), ((1, 2), ()))
+            D = DiagonalTensorMap(randn(TD, reduceddim(W)), W)
+            C = randn!(similar(permute(TensorMap(D), p), T))
+            EnzymeTestUtils.test_reverse(TensorKit.permute!, Duplicated, (C, Duplicated), (D, Duplicated), (p, Const), (randn(T), Active), (randn(T), Active); atol, rtol, testset_name = "permute! reverse D::$TD, p = $p")
+        end
+    end
 end

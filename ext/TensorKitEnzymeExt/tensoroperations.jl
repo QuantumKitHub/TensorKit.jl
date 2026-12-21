@@ -169,7 +169,7 @@ function EnzymeRules.reverse(
         TA = VectorInterface.promote_add(ΔC, α.val)
         ΔAc = TO.tensoralloc_add(TA, ΔC, pdA, conjA.val, Val(false))
         TO.tensoradd!(ΔAc, ΔC, pdA, conjA.val, conjA.val ? α.val : conj(α.val), Zero(), backend.val, allocator.val)
-        add!(A.dval, scalartype(A.dval) <: Real ? real(ΔAc) : ΔAc)
+        VectorInterface.project_add!(A.dval, ΔAc, One())
     end
     !is_inactive(config, C) && pullback_dC!(C.dval, β.val)
     return nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
@@ -291,5 +291,62 @@ function EnzymeRules.forward(
         return C.dval
     else
         return nothing
+    end
+end
+
+# `scalar` on GPU tensors fails trying to differentiate a kernel
+# without this
+function EnzymeRules.augmented_primal(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(TensorKit.scalar)},
+        ::Type{RT},
+        t::Annotation{<:AbstractTensorMap{<:Any, <:Any, 0, 0}},
+    ) where {RT}
+    ret = func.val(t.val)
+    primal = EnzymeRules.needs_primal(config) ? ret : nothing
+    shadow = EnzymeRules.needs_shadow(config) ? zero(ret) : nothing
+    return EnzymeRules.AugmentedReturn(primal, shadow, nothing)
+end
+function EnzymeRules.reverse(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(TensorKit.scalar)},
+        dret::Active,
+        cache,
+        t::Annotation{<:AbstractTensorMap{<:Any, <:Any, 0, 0}},
+    )
+    if !is_inactive(config, t)
+        last(first(blocks(t.dval))) .+= dret.val
+    end
+    return (nothing,)
+end
+function EnzymeRules.reverse(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(TensorKit.scalar)},
+        ::Type{<:Const},
+        cache,
+        t::Annotation{<:AbstractTensorMap{<:Any, <:Any, 0, 0}},
+    )
+    return (nothing,)
+end
+function EnzymeRules.forward(
+        config::EnzymeRules.FwdConfigWidth{1},
+        func::Const{typeof(TensorKit.scalar)},
+        ::Type{RT},
+        t::Annotation{<:AbstractTensorMap{<:Any, <:Any, 0, 0}},
+    ) where {RT}
+    val = EnzymeRules.needs_primal(config) ? func.val(t.val) : nothing
+    Δval = if !EnzymeRules.needs_shadow(config)
+        nothing
+    elseif isa(t, Const)
+        zero(scalartype(t.val))
+    else
+        func.val(t.dval)
+    end
+    if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
+        return Duplicated(val, Δval)
+    elseif EnzymeRules.needs_primal(config)
+        return val
+    else
+        return Δval
     end
 end

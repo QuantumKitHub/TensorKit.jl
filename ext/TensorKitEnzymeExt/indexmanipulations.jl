@@ -343,7 +343,7 @@ function EnzymeRules.reverse(
     dt′ = cache
     if !isa(t, Const)
         dt′′ = flip(dt′, inds.val; inv = !inv)
-        add!(t.dval, scalartype(t.dval) <: Real ? real(dt′′) : dt′′)
+        VectorInterface.project_add!(t.dval, dt′′, One())
     end
     return (nothing, nothing)
 end

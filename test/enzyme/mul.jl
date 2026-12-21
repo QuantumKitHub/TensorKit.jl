@@ -47,6 +47,14 @@ fTs(::One, is_ci::Bool) = (Const,)
                 end
             end
         end
+        @timedtestset "mul with DiagonalTensorMap" begin
+            A = randn(T, V[1] ⊗ V[2] ← V[4]')
+            D = DiagonalTensorMap(randn(T, reduceddim(V[4]')), V[4]')
+            C = randn(T, codomain(A) ← domain(A))
+            α, β = randn(T), randn(T)
+            EnzymeTestUtils.test_reverse(mul!, Duplicated, (C, Duplicated), (A, Duplicated), (D, Duplicated), (α, Active), (β, Active); atol, rtol, testset_name = "mul! reverse A * D")
+            EnzymeTestUtils.test_reverse(mul!, Duplicated, (copy(C'), Duplicated), (D, Duplicated), (copy(A'), Duplicated), (α, Active), (β, Active); atol, rtol, testset_name = "mul! reverse D * A")
+        end
         @timedtestset "planarcontract!" begin
             V1, V2, V3, V4, V5 = V
             k1 = 3
