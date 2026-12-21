@@ -3,7 +3,7 @@ module TensorKitEnzymeExt
 using Enzyme
 using TensorKit
 import TensorKit as TK
-import TK.Factorizations: truncate_domain!, truncate_diagonal!, truncate_codomain!
+import TensorKit.Factorizations: truncate_domain!, truncate_diagonal!, truncate_codomain!
 using TensorKit: subblock, block
 using VectorInterface
 using TensorOperations: TensorOperations, IndexTuple, Index2Tuple, linearize
