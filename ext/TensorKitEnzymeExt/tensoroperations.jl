@@ -7,7 +7,7 @@
 # For example, the combination `ΔC, pΔC, false` appears in the pullback for ΔA and ΔB, so effectively
 # this permutation is done multiple times.
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorKit.blas_contract!)},
         ::Type{RT},
@@ -41,7 +41,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorKit.blas_contract!)},
         ::Type{RT},
@@ -79,7 +79,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TensorKit.blas_contract!)},
         ::Type{RT},
@@ -118,7 +118,7 @@ function EnzymeRules.forward(
 end
 
 # Without this rule Enzyme differentiates `add_transform!` and chokes on its multithreaded branch
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TO.tensoradd!)},
         ::Type{RT},
@@ -146,7 +146,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, (Ccache, Ap))
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TO.tensoradd!)},
         ::Type{RT},
@@ -175,7 +175,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TO.tensoradd!)},
         ::Type{RT},
@@ -211,7 +211,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorKit.trace_permute!)},
         ::Type{RT},
@@ -237,7 +237,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, (Ccache, At))
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorKit.trace_permute!)},
         ::Type{RT},
@@ -260,7 +260,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, Δα, Δβ, nothing
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TensorKit.trace_permute!)},
         ::Type{RT},
