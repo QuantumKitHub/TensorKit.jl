@@ -195,6 +195,64 @@ function EnzymeRules.forward(
 end
 function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(normalize)},
+        ::Type{RT},
+        A::Annotation{<:AbstractTensorMap},
+        p::Const{<:Real},
+    ) where {RT}
+    p.val == 2 || error("currently only implemented for p = 2")
+    y = func.val(A.val, p.val)
+    n = norm(A.val, p.val)
+    primal = EnzymeRules.needs_primal(config) ? y : nothing
+    dy = EnzymeRules.needs_shadow(config) ? zerovector(y) : nothing
+    cacheA = EnzymeRules.overwritten(config)[2] ? copy(A.val) : nothing
+    return EnzymeRules.AugmentedReturn(primal, dy, (n, cacheA, dy))
+end
+function EnzymeRules.reverse(
+        config::EnzymeRules.RevConfigWidth{1},
+        func::Const{typeof(normalize)},
+        ::Type{RT},
+        cache,
+        A::Annotation{<:AbstractTensorMap},
+        p::Const{<:Real},
+    ) where {RT}
+    n, cacheA, dy = cache
+    (isnothing(dy) || is_inactive(config, A)) && return (nothing, nothing)
+    Aval = something(cacheA, A.val)
+    add!(A.dval, dy, inv(n))
+    add!(A.dval, Aval, -real(dot(Aval, dy)) / n^3)
+    zerovector!(dy)
+    return (nothing, nothing)
+end
+function EnzymeRules.forward(
+        config::EnzymeRules.FwdConfigWidth{1},
+        func::Const{typeof(normalize)},
+        ::Type{RT},
+        A::Annotation{<:AbstractTensorMap},
+        p::Const{<:Real},
+    ) where {RT}
+    p.val == 2 || error("currently only implemented for p = 2")
+    y = func.val(A.val, p.val)
+    dy = if !EnzymeRules.needs_shadow(config)
+        nothing
+    elseif isa(A, Const)
+        zerovector(y)
+    else
+        n = norm(A.val, p.val)
+        add!(scale(A.dval, inv(n)), y, -real(dot(y, A.dval)) / n)
+    end
+    if EnzymeRules.needs_primal(config) && EnzymeRules.needs_shadow(config)
+        return Duplicated(y, dy)
+    elseif EnzymeRules.needs_primal(config)
+        return y
+    elseif EnzymeRules.needs_shadow(config)
+        return dy
+    else
+        return nothing
+    end
+end
+function EnzymeRules.augmented_primal(
+        config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(inv)},
         ::Type{RT},
         A::Annotation{<:AbstractTensorMap},
