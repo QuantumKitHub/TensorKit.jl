@@ -655,15 +655,25 @@ end
 
 _notwist(t) = ntuple(Returns(false), numind(t))
 
+_transformlayout(dst, src, backend) = storagetype(dst)
+function _transformlayout(
+        ::TensorMapWithStorage{D, <:CPUStorage}, ::TensorMapWithStorage{S, <:CPUStorage}, ::TO.DefaultBackend
+    ) where {D, S}
+    return DenseLayout{D, S}
+end
+
 # `twistmask` selects the destination legs that are twisted after braiding
 @propagate_inbounds function _braid!(
         tdst, tsrc, p::Index2Tuple, conjsrc::Bool, levels::IndexTuple, twistmask::Tuple{Vararg{Bool}}, α, β, backend, allocator
     )
     Vdst, Vsrc = space(tdst), space(tsrc)
     @boundscheck spacecheck_transform(permute, Vdst, Vsrc, p, conjsrc)
-    all(has_array_view, (tdst, tsrc)) && return _dense_transform!(tdst, tsrc, p, conjsrc, α, β, backend, allocator)
+    layout = _transformlayout(tdst, tsrc, backend)
+    if !(layout <: DenseLayout) && all(has_array_view, (tdst, tsrc))
+        return _dense_transform!(tdst, tsrc, p, conjsrc, α, β, backend, allocator)
+    end
     !any(twistmask) && _is_trivial_transform(tsrc, p, conjsrc) && return add!(tdst, tsrc, α, β)
-    transformer = treebraider(storagetype(tdst), Vdst, Vsrc, p, conjsrc, levels, twistmask)
+    transformer = treebraider(layout, Vdst, Vsrc, p, conjsrc, levels, twistmask)
     return add_transform!(tdst, tsrc, p, conjsrc, transformer, α, β, backend, allocator)
 end
 
@@ -673,9 +683,12 @@ end
     )
     Vdst, Vsrc = space(tdst), space(tsrc)
     @boundscheck spacecheck_transform(permute, Vdst, Vsrc, p, conjsrc)
-    all(has_array_view, (tdst, tsrc)) && return _dense_transform!(tdst, tsrc, p, conjsrc, α, β, backend, allocator)
+    layout = _transformlayout(tdst, tsrc, backend)
+    if !(layout <: DenseLayout) && all(has_array_view, (tdst, tsrc))
+        return _dense_transform!(tdst, tsrc, p, conjsrc, α, β, backend, allocator)
+    end
     _is_trivial_transform(tsrc, p, conjsrc) && return add!(tdst, tsrc, α, β)
-    transformer = treetransposer(storagetype(tdst), Vdst, Vsrc, p, conjsrc)
+    transformer = treetransposer(layout, Vdst, Vsrc, p, conjsrc)
     return add_transform!(tdst, tsrc, p, conjsrc, transformer, α, β, backend, allocator)
 end
 
@@ -685,7 +698,8 @@ end
     )
     Vdst, Vsrc = space(tdst), space(tsrc)
     @boundscheck spacecheck_transform(permute, Vdst, Vsrc, p, conjsrc)
-    transformer = treetwister(storagetype(tdst), Vdst, Vsrc, p, conjsrc, twistmask, inv)
+    layout = _transformlayout(tdst, tsrc, backend)
+    transformer = treetwister(layout, Vdst, Vsrc, p, conjsrc, twistmask, inv)
     return add_transform!(tdst, tsrc, p, conjsrc, transformer, α, β, backend, allocator)
 end
 
@@ -700,6 +714,65 @@ function add_transform!(
     dst, src = _transform_subblocks(tdst, tsrc, transformer)
     add_transform_kernel!(dst, src, p2, conjsrc, transformer, α, β, backend, allocator, ntasks)
     return tdst
+end
+
+# The permutation, conjugation and recoupling are fixed by the cached transformer.
+function add_transform!(
+        dst::TensorMap, src::TensorMap, p::Index2Tuple, conjsrc::Bool, t::DenseTreeTransformer,
+        α::Number, β::Number, backend, allocator
+    )
+    if Base.mightalias(dst.data, src.data) && linearize(p) != allind(src)
+        throw(ArgumentError("output tensor must not be aliased with input tensor"))
+    end
+    _apply_dense!(t, (dst.data, src.data), α, β, get_num_transformer_threads(dst))
+    return dst
+end
+
+function _apply_dense!(t::DenseTreeTransformer, parents, α, β, nt)
+    transform = t.conjsrc ? conj : identity
+    if nt == 1
+        _apply_plans!(t.groups, parents, transform, α, β, nothing)
+    else
+        # Each destination belongs to one worker, including all its recoupling terms.
+        chunk = cld(length(first(parents)), nt)
+        taskforeach(1:nt, nt) do i
+            _apply_plans!(t.groups, parents, transform, α, β, ((i - 1) * chunk, i * chunk))
+        end
+    end
+    return nothing
+end
+
+_termindices(terms, ::Nothing) = eachindex(terms)
+function _termindices(terms, (lo, hi)::Tuple{Int, Int})
+    start = searchsortedfirst(terms, lo; lt = (term, offset) -> term.dst < offset)
+    stop = searchsortedfirst(terms, hi; lt = (term, offset) -> term.dst < offset)
+    return start:(stop - 1)
+end
+
+struct ScaledAdd{B}
+    scale::B
+end
+(op::ScaledAdd)(y, x) = TO.Adder()(op.scale(y), x)
+
+# A plan reads only its source on overwrite, including when β is a numeric zero.
+function _apply_terms!(plan, terms, parents, transform::F, α, op::G, range) where {F, G}
+    @inbounds for j in _termindices(terms, range)
+        term = terms[j]
+        f = TO.Scaler(α * term.coeff) ∘ transform
+        plan(f, op, parents, (term.dst, term.src))
+    end
+    return nothing
+end
+
+function _apply_plans!(groups, parents, transform::F, α, β, range) where {F}
+    op = iszero(β) ? nothing : ScaledAdd(TO.Scaler(β))
+    for group in groups
+        _apply_terms!(group.plan, group.initial, parents, transform, α, op, range)
+    end
+    for group in groups
+        _apply_terms!(group.plan, group.updates, parents, transform, α, TO.Adder(), range)
+    end
+    return nothing
 end
 
 _is_trivial_transform(tsrc, p::Index2Tuple, conjsrc::Bool) =
