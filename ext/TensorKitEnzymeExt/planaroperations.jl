@@ -1,6 +1,6 @@
 # planartrace!
 # ------------
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.planartrace!)},
         ::Type{RT},
@@ -29,7 +29,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.planartrace!)},
         ::Type{RT},
@@ -55,7 +55,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, Δα, Δβ, nothing, nothing
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TK.planartrace!)},
         ::Type{RT},
