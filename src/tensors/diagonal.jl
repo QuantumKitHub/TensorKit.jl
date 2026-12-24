@@ -180,13 +180,7 @@ function Base.iterate(iter::DiagonalBlocks, state...)
     return c => Diagonal(view(iter.t.data, r)), newstate
 end
 
-function Base.getindex(iter::DiagonalBlocks, c::Sector)
-    sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
-    r = get(iter.structure, c, 1:0)
-    return Diagonal(view(iter.t.data, r))
-end
-
-hasblock(iter::DiagonalBlocks, c::Sector) = haskey(iter.structure, c)
+Dictionaries.istokenizable(::DiagonalBlocks) = true
 Dictionaries.tokentype(iter::DiagonalBlocks) = Dictionaries.tokentype(iter.structure)
 Dictionaries.gettoken(iter::DiagonalBlocks, c::Sector) = gettoken(iter.structure, c)
 Dictionaries.iteratetoken(iter::DiagonalBlocks, state...) = Dictionaries.iteratetoken(iter.structure, state...)

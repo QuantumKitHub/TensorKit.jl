@@ -16,6 +16,7 @@ using LinearAlgebra: mul!
     for t in (A, A', D)
         bs = blocks(t)
         @test isconcretetype(Dictionaries.tokentype(bs))
+        @test Dictionaries.istokenizable(bs)
         next = Dictionaries.iteratetoken(bs)
         for (c, b) in bs
             @test hasblock(bs, c)
@@ -49,4 +50,14 @@ end
         mul!(C, A, A', 2.5, β)
         @test all(==(2β), b)
     end
+end
+
+@testset "Block lookup without tokens" begin
+    # a trivial-sector tensor that is not a `TensorMap` uses the sector as token
+    t = BraidingTensor(ℂ^2, ℂ^3)
+    bs = blocks(t)
+    @test !Dictionaries.istokenizable(bs)
+    @test hasblock(bs, Trivial())
+    @test Dictionaries.gettoken(bs, Trivial()) == (true, Trivial())
+    @test bs[Trivial()] == block(t, Trivial())
 end

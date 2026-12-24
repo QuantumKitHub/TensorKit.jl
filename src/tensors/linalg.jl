@@ -373,9 +373,9 @@ function _mul_blocks!(iterC, iterA, iterB, α, β)
             mul!(C, A, B, α, β)
         elseif iszero(β)
             # Overwrite even if C contains NaNs.
-            fill!(C, zero(eltype(C)))
+            zerovector!(C)
         elseif !isone(β)
-            rmul!(C, β)
+            scale!(C, β)
         end
     end
     return nothing

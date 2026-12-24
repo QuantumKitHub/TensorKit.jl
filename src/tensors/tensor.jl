@@ -493,22 +493,13 @@ function Base.iterate(iter::DenseBlocks, state...)
     return c => reshape(view(iter.t, r), sz), newstate
 end
 
-hasblock(iter::DenseBlocks, c::Sector) = haskey(iter.structure, c)
+Dictionaries.istokenizable(::DenseBlocks) = true
 Dictionaries.tokentype(iter::DenseBlocks) = Dictionaries.tokentype(iter.structure)
 Dictionaries.gettoken(iter::DenseBlocks, c::Sector) = gettoken(iter.structure, c)
 Dictionaries.iteratetoken(iter::DenseBlocks, state...) = Dictionaries.iteratetoken(keys(iter.structure), state...)
 function Dictionaries.gettokenvalue(iter::DenseBlocks, token)
     sz, r = gettokenvalue(iter.structure, token)
     return reshape(view(iter.t, r), sz)
-end
-
-function Base.getindex(iter::DenseBlocks, c::Sector)
-    keytype(iter.structure) === typeof(c) || throw(SectorMismatch())
-    found, token = gettoken(iter, c)
-    found && return gettokenvalue(iter, token)
-    # without the spaces, the size of a missing block is not known: it is returned as a 0×0 block,
-    # use `block(t, c)` for one of the right size
-    return reshape(view(iter.t, 1:0), (0, 0))
 end
 
 function Base.summary(io::IO, b::DenseBlocks)
