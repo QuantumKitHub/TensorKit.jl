@@ -118,6 +118,24 @@ end
     return nothing
 end
 
+function _use_blas_scalars(C, A, B)
+    T = scalartype(C)
+    isconcretetype(T) && T <: BlasFloat || return false
+    return all((C, A, B)) do t
+        (t isa AdjointTensorMap ? parent(t) : t) isa TensorMapWithStorage{T, Vector{T}}
+    end
+end
+
+function _contract_scalars(C, A, B, α, β)
+    # Share the contraction plan across assignment, accumulation and scaling.
+    if _use_blas_scalars(C, A, B)
+        T = scalartype(C)
+        α = α isa Union{One, Zero} ? convert(T, α) : α
+        β = β isa Union{One, Zero} ? convert(T, β) : β
+    end
+    return α, β
+end
+
 function TO.tensorcontract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
@@ -131,6 +149,7 @@ function TO.tensorcontract!(
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
+    α, β = _contract_scalars(C, A, B, α, β)
     if conjA && conjB
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
@@ -450,14 +469,25 @@ function blas_contract!(
     ipAB = TO.oindABinC(pAB, pAnew, pBnew)
     copyC = !TO.isblasdestination(C, ipAB)
 
+    # Keep the unit-coefficient paths for small matrix products and output permutations.
+    unit_update = _use_blas_scalars(C, A, B) && α === one(TC) && (β === zero(TC) || β === one(TC))
     if copyC
         Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
         mul!(Cnew, Anew, Bnew)
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+        if unit_update
+            β′ = iszero(β) ? Zero() : One()
+            TO.tensoradd!(C, Cnew, pAB, false, One(), β′, backend, allocator)
+        else
+            TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+        end
         TO.tensorfree!(Cnew, allocator)
     else
         Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
+        if unit_update
+            mul!(Cnew, Anew, Bnew, true, isone(β))
+        else
+            mul!(Cnew, Anew, Bnew, α, β)
+        end
     end
 
     copyA && TO.tensorfree!(Anew, allocator)
