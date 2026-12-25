@@ -1,6 +1,6 @@
 
 steps:
-  - label: "Julia {{matrix.julia}} -- CUDA"
+  - label: "Julia {{matrix.julia}} -- {{matrix.queue}}"
     plugins:
       - JuliaCI/julia#v1:
           version: "{{matrix.julia}}"
@@ -10,30 +10,14 @@ steps:
             - src
             - ext
     agents:
-      queue: "cuda"
+      queue: "{{matrix.queue}}"
     if: build.message !~ /\[skip tests\]/
     timeout_in_minutes: 90
     matrix:
       setup:
         julia:
           - "1.10"
-          - "1.12"
-
-  - label: "Julia {{matrix.julia}} -- AMDGPU"
-    plugins:
-      - JuliaCI/julia#v1:
-          version: "{{matrix.julia}}"
-      - JuliaCI/julia-test#v1: ~
-      - JuliaCI/julia-coverage#v1:
-          dirs:
-            - src
-            - ext
-    agents:
-      queue: "rocm"
-    if: build.message !~ /\[skip tests\]/
-    timeout_in_minutes: 90
-    matrix:
-      setup:
-        julia:
-          - "1.10"
-          - "1.12"
+          - "1.13"
+        queue:
+          - "cuda"
+          - "rocm"

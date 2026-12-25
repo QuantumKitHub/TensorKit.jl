@@ -1,7 +1,7 @@
 # Shared
 # ------
 # Can Enzyme do this itself? Apparently not...
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(mul!)},
         ::Type{RT},
@@ -28,7 +28,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(mul!)},
         ::Type{RT},
@@ -49,7 +49,7 @@ function EnzymeRules.reverse(
     return (nothing, nothing, nothing, Δαr, Δβr)
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(mul!)},
         ::Type{RT},
@@ -90,7 +90,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(tr)},
         ::Type{RT},
@@ -101,7 +101,7 @@ function EnzymeRules.augmented_primal(
     shadow = EnzymeRules.needs_shadow(config) ? zero(ret) : nothing
     return EnzymeRules.AugmentedReturn(primal, shadow, nothing)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(tr)},
         dret::Active,
@@ -116,7 +116,7 @@ function EnzymeRules.reverse(
     end
     return (nothing,)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(tr)},
         ::Type{<:Const},
@@ -125,7 +125,7 @@ function EnzymeRules.reverse(
     )
     return (nothing,)
 end
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(norm)},
         ::Type{RT},
@@ -139,7 +139,7 @@ function EnzymeRules.augmented_primal(
     cache = (ret, cacheA)
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(norm)},
         dret::Active,
@@ -157,7 +157,7 @@ function EnzymeRules.reverse(
     end
     return (nothing, nothing)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(norm)},
         ::Type{<:Const},
@@ -167,7 +167,7 @@ function EnzymeRules.reverse(
     )
     return (nothing, nothing)
 end
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(norm)},
         ::Type{RT},
@@ -193,7 +193,7 @@ function EnzymeRules.forward(
         return nothing
     end
 end
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(inv)},
         ::Type{RT},
@@ -207,7 +207,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(inv)},
         ::Type{RT},
@@ -219,7 +219,7 @@ function EnzymeRules.reverse(
     return (nothing,)
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(inv)},
         ::Type{RT},

@@ -26,6 +26,11 @@ diagspacelist = (
             t2 = @constinferred DiagonalTensorMap{T}(undef, domain(t))
             @test space(t2) == space(t)
             @test_throws ArgumentError DiagonalTensorMap{T}(undef, V^2)
+            for randf! in (rand!, randn!)
+                t2 = @constinferred randf!(DiagonalTensorMap{T}(undef, V))
+                @test t2 isa DiagonalTensorMap{T}
+                @test t2 == DiagonalTensorMap(TensorMap(t2))
+            end
             # properties
             @test @constinferred(hash(t)) == hash(deepcopy(t))
             @test scalartype(t) == T
@@ -137,6 +142,14 @@ diagspacelist = (
             @test t1′ isa DiagonalTensorMap
             @test convert(TensorMap, t1′) == transpose(t_tm)
             BraidingStyle(I) isa Bosonic && @test t1 ≈ t1′
+            backend = TensorOperations.DefaultBackend()
+            allocator = TensorOperations.DefaultAllocator()
+            t1c = @constinferred permute(t, ((2,), (1,)); copy = true, backend, allocator)
+            @test t1c isa DiagonalTensorMap && t1c == t1
+            t1c′ = @constinferred transpose(t, ((2,), (1,)); copy = true, backend, allocator)
+            @test t1c′ isa DiagonalTensorMap && t1c′ == t1′
+            t0 = permute(t, ((1,), (2,)); copy = true, backend, allocator)
+            @test t0 == t && t0.data !== t.data
 
             # not preserving diagonal
             t2 = @constinferred permute(t, $(((1, 2), ())))

@@ -1,7 +1,7 @@
 for transform in (:permute, :transpose)
     transform! = Symbol(transform, :!)
     transform_pb = Symbol(transform, :_pullback_dA)
-    @eval function EnzymeRules.augmented_primal(
+    @eval @noinline function EnzymeRules.augmented_primal(
             config::EnzymeRules.RevConfigWidth{1},
             func::Const{typeof(TK.$transform!)},
             ::Type{RT},
@@ -33,7 +33,7 @@ for transform in (:permute, :transpose)
         shadow = EnzymeRules.needs_shadow(config) ? C.dval : nothing
         return EnzymeRules.AugmentedReturn(primal, shadow, cache)
     end
-    @eval function EnzymeRules.reverse(
+    @eval @noinline function EnzymeRules.reverse(
             config::EnzymeRules.RevConfigWidth{1},
             func::Const{typeof(TK.$transform!)},
             ::Type{RT},
@@ -57,7 +57,7 @@ for transform in (:permute, :transpose)
         !isa(C, Const) && pullback_dC!(C.dval, β.val)
         return nothing, nothing, nothing, Δα, Δβ, nothing, nothing
     end
-    @eval function EnzymeRules.forward(
+    @eval @noinline function EnzymeRules.forward(
             config::EnzymeRules.FwdConfigWidth{1},
             func::Const{typeof(TK.$transform!)},
             ::Type{RT},
@@ -92,7 +92,7 @@ for transform in (:permute, :transpose)
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.braid!)},
         ::Type{RT},
@@ -122,7 +122,7 @@ function EnzymeRules.augmented_primal(
     shadow = EnzymeRules.needs_shadow(config) ? C.dval : nothing
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.braid!)},
         ::Type{RT},
@@ -147,7 +147,7 @@ function EnzymeRules.reverse(
     !isa(C, Const) && pullback_dC!(C.dval, β.val)
     return nothing, nothing, nothing, nothing, Δαr, Δβr, nothing, nothing
 end
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TK.braid!)},
         ::Type{RT},
@@ -180,7 +180,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -210,7 +210,7 @@ function EnzymeRules.augmented_primal(
     shadow = EnzymeRules.needs_shadow(config) ? C.dval : nothing
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -235,7 +235,7 @@ function EnzymeRules.reverse(
     !isa(C, Const) && pullback_dC!(C.dval, β.val)
     return nothing, nothing, nothing, Δαr, Δβr, nothing, nothing
 end
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -269,7 +269,7 @@ function EnzymeRules.forward(
 end
 
 # in-place twist: the source and destination are the same tensor
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -282,7 +282,7 @@ function EnzymeRules.augmented_primal(
     shadow = EnzymeRules.needs_shadow(config) ? t.dval : nothing
     return EnzymeRules.AugmentedReturn(primal, shadow, nothing)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -294,7 +294,7 @@ function EnzymeRules.reverse(
     !isa(t, Const) && TK.twist!(t.dval, inds.val; inv = !inv)
     return (nothing, nothing)
 end
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TK.twist!)},
         ::Type{RT},
@@ -315,7 +315,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(flip)},
         ::Type{RT},
@@ -331,7 +331,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, cache)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(flip)},
         ::Type{RT},
@@ -348,7 +348,7 @@ function EnzymeRules.reverse(
     return (nothing, nothing)
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(flip)},
         ::Type{RT},
