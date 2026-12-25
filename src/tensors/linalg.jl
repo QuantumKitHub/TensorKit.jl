@@ -347,6 +347,15 @@ _blasscalar(α::Number) = α
     _blasscalar(::Zero) = false
 end
 
+# Reuse the output block layout when the operands share its space.
+_product_blocks(t, dst) = blocks(t)
+function _product_blocks(t::TensorMap, dst::BlockIterator{<:TensorMap})
+    return space(t) == space(dst.t) ? BlockIterator(t, dst.structure) : blocks(t)
+end
+function _product_blocks(t::AdjointTensorMap, dst::BlockIterator{<:TensorMap})
+    return BlockIterator(t, _product_blocks(parent(t), dst))
+end
+
 # TensorMap multiplication
 function LinearAlgebra.mul!(
         tC::AbstractTensorMap, tA::AbstractTensorMap, tB::AbstractTensorMap, α = true, β = false
@@ -357,8 +366,8 @@ function LinearAlgebra.mul!(
 
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
         iterC = blocks(tC)
-        iterA = blocks(tA)
-        iterB = blocks(tB)
+        iterA = _product_blocks(tA, iterC)
+        iterB = _product_blocks(tB, iterC)
         nextA = iterate(iterA)
         nextB = iterate(iterB)
         nextC = iterate(iterC)

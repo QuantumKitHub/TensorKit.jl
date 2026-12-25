@@ -228,3 +228,21 @@ for V in spacelist
     end
     TensorKit.empty_globalcaches!()
 end
+
+@testset "Equal and distinct block layouts in mul!" begin
+    V = U1Space(-1 => 1, 0 => 3, 1 => 2)
+    W = U1Space(1 => 2, 0 => 3, -1 => 1)
+    @test V == W
+    @test V !== W
+    for X in (V, W, U1Space(-1 => 2, 0 => 3, 1 => 1))
+        A = randn(ComplexF64, X ← V)
+        B = randn(ComplexF64, X ← W)
+        C = randn(ComplexF64, V ← W)
+        for (L, R) in ((A', B), (A', A), (B', A))
+            LinearAlgebra.mul!(C, L, R)
+            for (c, b) in blocks(C)
+                @test b ≈ block(L, c) * block(R, c)
+            end
+        end
+    end
+end
