@@ -233,12 +233,12 @@ end
         for q in (p, ((1, 3), (2, 4)))
             D = permute(P, q)
             C = similar(D)
-            fill!(C.data, T(NaN))
             for (α, β, scale) in (
                     (TensorKit.One(), TensorKit.Zero(), 1),
                     (TensorKit.One(), TensorKit.One(), 2),
                     (T(0.25), TensorKit.Zero(), 0.25),
                 )
+                iszero(β) && fill!(C.data, T(NaN))
                 TensorOperations.tensorcontract!(C, A', p, false, B, p, false, q, α, β)
                 @test C ≈ scale * D
             end
