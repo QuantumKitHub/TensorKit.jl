@@ -8,7 +8,8 @@ using LinearAlgebra: mul!
     W = U1Space(0 => 2, 2 => 4)
     A = rand(ComplexF64, V ← W)
     D = DiagonalTensorMap(rand(5), V)
-    @test typeof(blocks(A)) === typeof(blocks(rand(ComplexF64, V ⊗ V ← W)))
+    B = rand(ComplexF64, V ⊗ V ← W)
+    @test typeof(blocks(A)) === typeof(blocks(B))
     @test size(block(A, U1Irrep(1))) == (3, 0)
     @test size(block(A, U1Irrep(2))) == (0, 4)
     @test size(block(A, U1Irrep(3))) == (0, 0)
@@ -20,7 +21,8 @@ using LinearAlgebra: mul!
             @test hasblock(bs, c)
             found, token = Dictionaries.gettoken(bs, c)
             @test found
-            @test Dictionaries.gettokenvalue(bs, token) == bs[c] == block(t, c) == b
+            @test bs[c] == block(t, c) == b
+            @test Dictionaries.gettokenvalue(bs, token) == b
             token, state = next
             @test Dictionaries.gettokenvalue(bs, token) == b
             next = Dictionaries.iteratetoken(bs, state)
@@ -37,9 +39,14 @@ end
     A = rand(ComplexF64, V ← W)
     C = rand(ComplexF64, V ← V)
     b = block(C, U1Irrep(1))
-    for β in (false, TensorKit.Zero(), 0.0, 1.0, 2.5)
-        fill!(b, iszero(β) ? NaN : 2)
+    for β in (false, TensorKit.Zero(), 0.0)
+        fill!(b, NaN)
         mul!(C, A, A', 2.5, β)
-        @test all(==(iszero(β) ? 0 : 2β), b)
+        @test iszero(b)
+    end
+    for β in (1.0, 2.5)
+        fill!(b, 2)
+        mul!(C, A, A', 2.5, β)
+        @test all(==(2β), b)
     end
 end

@@ -1,12 +1,12 @@
 """
     struct BlockIterator{T,S}
 
-Iterator over the blocks of a tensor, holding the object `t::T` the blocks are taken from and
-possibly some pre-computed data of type `S`. By default, `t` is the tensor and `S` its block
-sectors; for a `TensorMap`, `t` is its data vector, such that the iterator does not depend on the
-spaces or the number of indices.
+Iterate over `sector => block` pairs. Use `hasblock(iter, c)` to check for a sector and
+`iter[c]` to retrieve its block.
 
-Next to iteration, the blocks can be looked up by sector with `hasblock(iter, c)` and `iter[c]`.
+By default, `t` is a tensor and `structure` lists its sectors. A `TensorMap` stores only
+its data vector and block layout here, so tensors of different ranks can share the same
+iterator type.
 """
 struct BlockIterator{T, S}
     t::T
@@ -40,16 +40,14 @@ function Dictionaries.iteratetoken(iter::BlockIterator, state...)
     return c, newstate
 end
 
-# Reuse the structure's tokens when it supports direct lookup.
-const IndexedBlocks = BlockIterator{T, S} where {T, S <: Union{Indices, Dictionary, SectorDict}}
-Dictionaries.tokentype(iter::IndexedBlocks) = Dictionaries.tokentype(iter.structure)
-Dictionaries.gettoken(iter::IndexedBlocks, c::Sector) = gettoken(iter.structure, c)
-function Dictionaries.iteratetoken(iter::IndexedBlocks, state...)
-    s = iter.structure
-    return Dictionaries.iteratetoken(s isa Dictionary ? keys(s) : s, state...)
-end
-function Dictionaries.gettokenvalue(iter::BlockIterator{<:Any, <:Indices}, token)
-    return block(iter.t, gettokenvalue(iter.structure, token))
+# The default sector list supports lookup by position.
+const SectorBlocks = BlockIterator{<:Any, <:Indices}
+Dictionaries.tokentype(iter::SectorBlocks) = Dictionaries.tokentype(iter.structure)
+Dictionaries.gettoken(iter::SectorBlocks, c::Sector) = gettoken(iter.structure, c)
+Dictionaries.iteratetoken(iter::SectorBlocks, state...) = Dictionaries.iteratetoken(iter.structure, state...)
+function Dictionaries.gettokenvalue(iter::SectorBlocks, token)
+    c = gettokenvalue(iter.structure, token)
+    return block(iter.t, c)
 end
 
 """
@@ -65,8 +63,8 @@ end
 Base.IteratorSize(::AdjointBlockIterator) = Base.HasLength()
 Base.IteratorEltype(::AdjointBlockIterator) = Base.HasEltype()
 function Base.eltype(::Type{AdjointBlockIterator{I}}) where {I}
-    P = eltype(I)
-    return Pair{fieldtype(P, :first), Base.promote_op(adjoint, fieldtype(P, :second))}
+    K, V = fieldtypes(eltype(I))
+    return Pair{K, Base.promote_op(adjoint, V)}
 end
 Base.length(iter::AdjointBlockIterator) = length(iter.parent)
 Base.isdone(iter::AdjointBlockIterator, state...) = Base.isdone(iter.parent, state...)

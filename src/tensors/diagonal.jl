@@ -172,22 +172,27 @@ function blocktype(::Type{DiagonalTensorMap{T, S, A}}) where {T, S, A}
     return Diagonal{T, SubArray{T, 1, A, Tuple{UnitRange{Int}}, true}}
 end
 
-function Base.iterate(iter::BlockIterator{<:DiagonalTensorMap}, state...)
+const DiagonalBlocks = BlockIterator{<:DiagonalTensorMap, <:SectorDict}
+function Base.iterate(iter::DiagonalBlocks, state...)
     next = iterate(iter.structure, state...)
     isnothing(next) && return next
     (c, r), newstate = next
     return c => Diagonal(view(iter.t.data, r)), newstate
 end
 
-function Base.getindex(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
+function Base.getindex(iter::DiagonalBlocks, c::Sector)
     sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
     r = get(iter.structure, c, 1:0)
     return Diagonal(view(iter.t.data, r))
 end
 
-hasblock(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector) = haskey(iter.structure, c)
-function Dictionaries.gettokenvalue(iter::BlockIterator{<:DiagonalTensorMap, <:SectorDict}, i::Int)
-    return Diagonal(view(iter.t.data, gettokenvalue(iter.structure, i)))
+hasblock(iter::DiagonalBlocks, c::Sector) = haskey(iter.structure, c)
+Dictionaries.tokentype(iter::DiagonalBlocks) = Dictionaries.tokentype(iter.structure)
+Dictionaries.gettoken(iter::DiagonalBlocks, c::Sector) = gettoken(iter.structure, c)
+Dictionaries.iteratetoken(iter::DiagonalBlocks, state...) = Dictionaries.iteratetoken(iter.structure, state...)
+function Dictionaries.gettokenvalue(iter::DiagonalBlocks, token)
+    r = gettokenvalue(iter.structure, token)
+    return Diagonal(view(iter.t.data, r))
 end
 
 # Indexing and getting and setting the data at the subblock level
