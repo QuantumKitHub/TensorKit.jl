@@ -226,3 +226,47 @@ for V in spacelist
         end
     end
 end
+
+@timedtestset "Factorizations with blocks that the input does not have" begin
+    # t only has a block in sector 0; the codomain also has sector 1 and the domain sector -1
+    V1 = U1Space(0 => 2, 1 => 3)
+    V2 = U1Space(0 => 3, -1 => 2)
+    c₊, c₋ = U1Irrep(1), U1Irrep(-1)
+    for T in eltypes
+        t = randn(T, V1 ← V2)
+        @test collect(blocksectors(t)) == [U1Irrep(0)]
+
+        Q, R = qr_full(t)
+        @test Q * R ≈ t
+        @test isunitary(Q)
+        @test block(Q, c₊) == one(block(Q, c₊))
+
+        L, Q = lq_full(t)
+        @test L * Q ≈ t
+        @test isunitary(Q)
+        @test block(Q, c₋) == one(block(Q, c₋))
+
+        U, S, Vᴴ = svd_full(t)
+        @test U * S * Vᴴ ≈ t
+        @test isunitary(U) && isunitary(Vᴴ)
+
+        N = qr_null(t)
+        @test isisometric(N)
+        @test norm(N' * t) ≈ 0 atol = 100 * eps(norm(t))
+        @test TensorKit.hasblock(N, c₊)
+
+        Nᴴ = lq_null(t)
+        @test isisometric(Nᴴ; side = :right)
+        @test norm(t * Nᴴ') ≈ 0 atol = 100 * eps(norm(t))
+        @test TensorKit.hasblock(Nᴴ, c₋)
+
+        # P = √(t' * t) vanishes in the sectors in which t has no block
+        tp = randn(T, V1 ← U1Space(0 => 1, -1 => 2))
+        W, P = left_polar(tp)
+        @test W * P ≈ tp
+        @test iszero(block(P, c₋))
+        P, Wᴴ = right_polar(tp')
+        @test P * Wᴴ ≈ tp'
+        @test iszero(block(P, c₋))
+    end
+end

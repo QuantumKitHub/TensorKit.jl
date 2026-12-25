@@ -55,9 +55,8 @@ Base.valtype(::Type{SectorVector{T, I, A}}) where {T, I, A} = SubArray{T, 1, A, 
 
 Base.keys(v::SectorVector) = keys(v.structure)
 Base.values(v::SectorVector) = (v[c] for c in keys(v))
-# lazy, like `blocks(::AbstractTensorMap)`: the blocks are views, and lookups go through
-# `getindex`/`get`/`block` on the `SectorVector` itself rather than through this iterator
-Base.pairs(v::SectorVector) = Base.Iterators.map(((c, r),) -> c => view(parent(v), r), v.structure)
+# lazy: the blocks are views into the data
+Base.pairs(v::SectorVector) = blocks(v)
 
 Base.get(v::SectorVector{<:Any, I}, key::I, default) where {I} = haskey(v, key) ? v[key] : default
 Base.haskey(v::SectorVector{<:Any, I}, key::I) where {I} = key in keys(v)
@@ -68,8 +67,29 @@ sectortype(::Type{T}) where {T <: SectorVector} = keytype(T)
 storagetype(::Type{SectorVector{T, I, A}}) where {T, I, A} = A
 
 blocksectors(v::SectorVector) = keys(v)
-blocks(v::SectorVector) = pairs(v)
+blocks(v::SectorVector) = BlockIterator(v, v.structure)
 block(v::SectorVector{T, I, A}, c::I) where {T, I, A} = Base.getindex(v, c)
+
+function Base.eltype(::Type{<:BlockIterator{V}}) where {V <: SectorVector}
+    return Pair{keytype(V), valtype(V)}
+end
+const SectorVectorBlocks = BlockIterator{<:SectorVector, <:SectorDict}
+function Base.iterate(iter::SectorVectorBlocks, state...)
+    next = iterate(iter.structure, state...)
+    isnothing(next) && return nothing
+    (c, r), newstate = next
+    return c => view(parent(iter.t), r), newstate
+end
+Dictionaries.istokenizable(::SectorVectorBlocks) = true
+Base.keys(iter::SectorVectorBlocks) = keys(iter.structure)
+Dictionaries.tokentype(iter::SectorVectorBlocks) = Dictionaries.tokentype(iter.structure)
+Dictionaries.gettoken(iter::SectorVectorBlocks, c::Sector) = gettoken(iter.structure, c)
+Dictionaries.iteratetoken(iter::SectorVectorBlocks, state...) = Dictionaries.iteratetoken(iter.structure, state...)
+function Dictionaries.gettokenvalue(iter::SectorVectorBlocks, token)
+    r = gettokenvalue(iter.structure, token)
+    return view(parent(iter.t), r)
+end
+_emptyblock(iter::SectorVectorBlocks, c::Sector) = view(parent(iter.t), 1:0)
 
 # VectorInterface and LinearAlgebra interface
 # ----------------------------------------------

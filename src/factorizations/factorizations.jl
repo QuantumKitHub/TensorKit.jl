@@ -8,9 +8,10 @@ export copy_oftype, factorisation_scalartype, one!, truncspace
 using ..TensorKit
 using ..TensorKit: AdjointTensorMap, DictGradedSpace, SectorDict, SectorVector,
     TupleGradedSpace,
-    blocktype, foreachblock, one!,
+    blocktype, foreachblock, foreachsector, hasblock, one!, _block_or_empty, _emptyblock,
     similar_diagonal, similarstoragetype
 using ..TensorKit: GLOBAL_TIMER
+using Dictionaries: gettoken, gettokenvalue
 using TimerOutputs: @timeit_debug
 
 using LinearAlgebra: LinearAlgebra, BlasFloat, Diagonal,

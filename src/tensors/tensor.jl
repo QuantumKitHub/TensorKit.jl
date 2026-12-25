@@ -503,6 +503,8 @@ function Dictionaries.gettokenvalue(iter::DenseBlocks, token)
     return reshape(view(iter.t, r), sz)
 end
 
+_emptyblock(iter::DenseBlocks, c::Sector) = reshape(view(iter.t, 1:0), (0, 0))
+
 function Base.summary(io::IO, b::DenseBlocks)
     print(io, length(b), " ", keytype(b.structure), " blocks in ")
     Base.showarg(io, b.t, false)
