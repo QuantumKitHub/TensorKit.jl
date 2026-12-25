@@ -102,6 +102,19 @@ Dictionaries.iteratetoken(iter::AdjointBlockIterator, state...) = Dictionaries.i
 Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
 Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 
+# The block of `c`, or an empty `0 × 0` block of the same type if there is none, with
+# `_emptyblock(iter, c)` implemented by each block iterator. Factorizations use these as outputs
+# that are not computed.
+function _block_or_empty(iter::AbstractBlockIterator, c::Sector)
+    found, token = gettoken(iter, c)
+    return found ? gettokenvalue(iter, token) : _emptyblock(iter, c)
+end
+# the same, from the result `(found, token)` of looking up `c`
+_block_or_empty(iter::AbstractBlockIterator, (found, token)::Tuple{Bool, Any}, c::Sector) =
+    found ? gettokenvalue(iter, token) : _emptyblock(iter, c)
+_emptyblock(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = reshape(block(iter.t, c), (0, 0))
+_emptyblock(iter::AdjointBlockIterator, c::Sector) = adjoint(_emptyblock(iter.parent, c))
+
 """
     foreachsector(f, iters::AbstractBlockIterator...)
 
