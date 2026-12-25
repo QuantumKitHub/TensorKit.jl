@@ -463,7 +463,7 @@ end
 
 # Getting and setting the data at the block level
 #-------------------------------------------------
-block(t::TensorMap, c::Sector) = blocks(t)[c]
+block(t::TensorMap, c::Sector) = _block(blocks(t), c; allow_missing = true)
 
 blocks(t::TensorMap) = BlockIterator(t, blockstructure(space(t)))
 
@@ -478,13 +478,16 @@ function Base.iterate(iter::BlockIterator{<:TensorMap}, state...)
     return c => reshape(view(iter.t.data, r), sz), newstate
 end
 
-function Base.getindex(iter::BlockIterator{<:TensorMap}, c::Sector)
+Base.getindex(iter::BlockIterator{<:TensorMap}, c::Sector) = _block(iter, c; allow_missing = false)
+
+function _block(iter::BlockIterator{<:TensorMap}, c::Sector; allow_missing::Bool)
     sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
     found, token = gettoken(iter.structure, c)
     if found
         (d₁, d₂), r = gettokenvalue(iter.structure, token)
         return reshape(view(iter.t.data, r), (d₁, d₂))
     else
+        allow_missing || throw(KeyError(c))
         # if c is not a key, at least one of the two dimensions will be zero:
         # it then does not matter where exactly we construct a view in `t.data`,
         # as it will have length zero anyway
