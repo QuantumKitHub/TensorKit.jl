@@ -656,10 +656,7 @@ end
 #----------------------------
 function Base.:(==)(t1::AbstractTensorMap, t2::AbstractTensorMap)
     (codomain(t1) == codomain(t2) && domain(t1) == domain(t2)) || return false
-    for c in blocksectors(t1)
-        block(t1, c) == block(t2, c) || return false
-    end
-    return true
+    return allblocks((_, (b1, b2)) -> b1 == b2, blocks(t1), blocks(t2))
 end
 function Base.hash(t::AbstractTensorMap, h::UInt)
     h = hash(codomain(t), h)
@@ -700,8 +697,9 @@ function Base.real(t::AbstractTensorMap)
         return t
     else
         tr = similar(t, real(scalartype(t)))
-        for (c, b) in blocks(t)
-            block(tr, c) .= real(b)
+        foreachblock(blocks(t), blocks(tr)) do _, (b, br)
+            br .= real.(b)
+            return nothing
         end
         return tr
     end
@@ -711,8 +709,9 @@ function Base.imag(t::AbstractTensorMap)
         return zerovector(t)
     else
         ti = similar(t, real(scalartype(t)))
-        for (c, b) in blocks(t)
-            block(ti, c) .= imag(b)
+        foreachblock(blocks(t), blocks(ti)) do _, (b, bi)
+            bi .= imag.(b)
+            return nothing
         end
         return ti
     end

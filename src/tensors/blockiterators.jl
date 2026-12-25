@@ -175,7 +175,57 @@ Base.keys(iter::AbstractBlockIterator) = (c for (c, _) in iter)
 Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = iter.structure
 Base.keys(iter::AdjointBlockIterator) = keys(iter.parent)
 
-# TODO: fast-path when structures are the same?
+"""
+    foreachblock(f, iters::AbstractBlockIterator...)
+
+Call `f(c, blocks)` for every sector `c` in which the block iterators `iters` have a block, with
+`blocks` the tuple of their blocks for `c`. This is [`foreachsector`](@ref) for iterators over
+the blocks of tensors with the same block sectors: it throws a `KeyError` if one of them has no
+block for a sector of another.
+"""
+function foreachblock(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+    foreachsector(iters...) do c, tokens
+        f(c, _gettokenvalues(c, iters, tokens))
+        return nothing
+    end
+    return nothing
+end
+
+"""
+    mapreduceblock(f, op, init, iters::AbstractBlockIterator...)
+
+Reduce `f(c, blocks)` over the sectors `c` of the block iterators `iters` with `op`, starting
+from `init`, with `blocks` as in [`foreachblock`](@ref).
+"""
+@noinline function mapreduceblock(f, op, init, iters::Vararg{AbstractBlockIterator, N}) where {N}
+    acc = init
+    for c in SortedSectorUnion(map(keys, iters))
+        acc = op(acc, f(c, map(iter -> iter[c], iters)))
+    end
+    return acc
+end
+
+"""
+    allblocks(f, iters::AbstractBlockIterator...)
+
+Whether `f(c, blocks)` holds for all sectors `c` of the block iterators `iters`, with `blocks` as
+in [`foreachblock`](@ref), stopping at the first sector for which it does not.
+"""
+@noinline function allblocks(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+    for c in SortedSectorUnion(map(keys, iters))
+        f(c, map(iter -> iter[c], iters)) || return false
+    end
+    return true
+end
+
+# the blocks of `iters` for sector `c`, from the results `tokens` of looking it up
+function _gettokenvalues(c::Sector, iters::Tuple, tokens::Tuple)
+    return map(iters, tokens) do iter, (found, token)
+        found || throw(KeyError(c))
+        return gettokenvalue(iter, token)
+    end
+end
+
 # TODO: implement scheduler
 """
     foreachblock(f, ts::AbstractTensorMap...; [scheduler])

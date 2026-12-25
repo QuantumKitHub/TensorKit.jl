@@ -73,10 +73,10 @@ function DiagonalTensorMap(t::AbstractTensorMap{T, S, 1, 1}) where {T, S}
         throw(SpaceMismatch("DiagonalTensorMap requires equal domain and codomain"))
     A = storagetype(t)
     d = DiagonalTensorMap{T, S, A}(undef, space(t, 1))
-    for (c, b) in blocks(d)
-        bt = block(t, c)
+    foreachblock(blocks(d), blocks(t)) do _, (b, bt)
         # TODO: rewrite in terms of `diagview` from MatrixAlgebraKit.jl
         copy!(b.diag, view(bt, LinearAlgebra.diagind(bt)))
+        return nothing
     end
     return d
 end
@@ -112,8 +112,9 @@ Base.copy(d::DiagonalTensorMap) = typeof(d)(copy(d.data), d.domain)
 
 function Base.copy!(t::AbstractTensorMap, d::DiagonalTensorMap)
     space(t) == space(d) || throw(SpaceMismatch())
-    for (c, b) in blocks(d)
-        copy!(block(t, c), b)
+    foreachblock(blocks(d), blocks(t)) do _, (b, bt)
+        copy!(bt, b)
+        return nothing
     end
     return t
 end
@@ -363,16 +364,26 @@ end
 
 function LinearAlgebra.lmul!(D::DiagonalTensorMap, t::AbstractTensorMap)
     domain(D) == codomain(t) || throw(SpaceMismatch())
-    foreachblock(D, t) do c, bs
-        return lmul!(bs...)
+    # `D` can have blocks for sectors that `t` does not have
+    tblocks, Dblocks = blocks(t), blocks(D)
+    foreachsector(tblocks, Dblocks) do c, ((has, token), (_, tokenD))
+        has || return nothing
+        b, d = gettokenvalue(tblocks, token), gettokenvalue(Dblocks, tokenD)
+        lmul!(d, b)
+        return nothing
     end
     return t
 end
 
 function LinearAlgebra.rmul!(t::AbstractTensorMap, D::DiagonalTensorMap)
     codomain(D) == domain(t) || throw(SpaceMismatch())
-    foreachblock(t, D) do c, bs
-        return rmul!(bs...)
+    # `D` can have blocks for sectors that `t` does not have
+    tblocks, Dblocks = blocks(t), blocks(D)
+    foreachsector(tblocks, Dblocks) do c, ((has, token), (_, tokenD))
+        has || return nothing
+        b, d = gettokenvalue(tblocks, token), gettokenvalue(Dblocks, tokenD)
+        rmul!(b, d)
+        return nothing
     end
     return t
 end
