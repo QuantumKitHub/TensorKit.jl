@@ -21,6 +21,12 @@ using TensorKit: SortedVectorDict, Dictionaries
         @test get(d, key, :missing) === :missing
         @test get(() -> :missing, d, key) === :missing
     end
+    delete!(d, 2)
+    @test length(d) == 2
+    delete!(d, 1)
+    @test Dictionaries.gettoken(d, 3) == (true, 1)
+    @test d[3] === :b
+
     empty!(d)
     @test !first(Dictionaries.gettoken(d, 1))
 end
