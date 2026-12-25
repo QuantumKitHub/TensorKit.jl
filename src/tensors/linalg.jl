@@ -65,8 +65,9 @@ end
 function one!(t::AbstractTensorMap)
     domain(t) == codomain(t) ||
         throw(SectorMismatch("no identity if domain and codomain are different"))
-    for (c, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         one!(b)
+        return nothing
     end
     return t
 end
@@ -110,8 +111,9 @@ See also [`unitary`](@ref) when `InnerProductStyle(cod) === EuclideanInnerProduc
 function isomorphism!(t::AbstractTensorMap)
     domain(t) ≅ codomain(t) ||
         throw(SpaceMismatch(lazy"domain and codomain are not isomorphic: $(space(t))"))
-    for (_, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         one!(b)
+        return nothing
     end
     return t
 end
@@ -159,8 +161,9 @@ function isometry!(t::AbstractTensorMap)
         throw_invalid_innerproduct(:isometry)
     domain(t) ≾ codomain(t) ||
         throw(SpaceMismatch(lazy"domain and codomain are not isometrically embeddable: $(space(t))"))
-    for (_, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         one!(b)
+        return nothing
     end
     return t
 end
@@ -195,7 +198,9 @@ function LinearAlgebra.diagm(codom::VectorSpace, dom::VectorSpace, v::SectorDict
         ), codom ← dom
     )
 end
-LinearAlgebra.isdiag(t::AbstractTensorMap) = all(LinearAlgebra.isdiag ∘ last, blocks(t))
+function LinearAlgebra.isdiag(t::AbstractTensorMap)
+    return allblocks((_, (b,)) -> LinearAlgebra.isdiag(b), blocks(t))
+end
 
 # In-place methods
 #------------------
@@ -203,8 +208,9 @@ LinearAlgebra.isdiag(t::AbstractTensorMap) = all(LinearAlgebra.isdiag ∘ last, 
 # Copy, adjoint and fill:
 function Base.copy!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap)
     space(tdst) == space(tsrc) || throw(SpaceMismatch("$(space(tdst)) ≠ $(space(tsrc))"))
-    for ((c, bdst), (_, bsrc)) in zip(blocks(tdst), blocks(tsrc))
+    foreachblock(blocks(tdst), blocks(tsrc)) do _, (bdst, bsrc)
         copy!(bdst, bsrc)
+        return nothing
     end
     return tdst
 end
@@ -214,8 +220,9 @@ function Base.copy!(tdst::TensorMap, tsrc::TensorMap)
     return tdst
 end
 function Base.fill!(t::AbstractTensorMap, value::Number)
-    for (c, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         fill!(b, value)
+        return nothing
     end
     return t
 end
@@ -228,8 +235,9 @@ function LinearAlgebra.adjoint!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap
         throw_invalid_innerproduct(:adjoint!)
     space(tdst) == adjoint(space(tsrc)) ||
         throw(SpaceMismatch("$(space(tdst)) ≠ adjoint($(space(tsrc)))"))
-    for c in blocksectors(tdst)
-        adjoint!(StridedView(block(tdst, c)), StridedView(block(tsrc, c)))
+    foreachblock(blocks(tdst), blocks(tsrc)) do _, (bdst, bsrc)
+        adjoint!(StridedView(bdst), StridedView(bsrc))
+        return nothing
     end
     return tdst
 end
@@ -333,10 +341,7 @@ function LinearAlgebra.tr(t::AbstractTensorMap)
     domain(t) == codomain(t) ||
         throw(SpaceMismatch("Trace of a tensor only exist when domain == codomain"))
     s = zero(scalartype(t)) * zero(dimscalartype(sectortype(t)))
-    for (c, b) in blocks(t)
-        s += dim(c) * tr(b)
-    end
-    return s
+    return mapreduceblock((c, (b,)) -> dim(c) * tr(b), +, s, blocks(t))
 end
 
 # LinearAlgebra's BLAS wrappers do not accept `VectorInterface.One`/`Zero` before
@@ -386,9 +391,9 @@ function Base.inv(t::AbstractTensorMap)
         throw(SpaceMismatch("codomain $cod and domain $dom are not isomorphic: no inverse"))
     T = float(scalartype(t))
     tinv = similar(t, T, dom ← cod)
-    for (c, b) in blocks(t)
-        binv = one!(block(tinv, c))
-        ldiv!(lu(b), binv)
+    foreachblock(blocks(t), blocks(tinv)) do _, (b, binv)
+        ldiv!(lu(b), one!(binv))
+        return nothing
     end
     return tinv
 end
@@ -396,8 +401,9 @@ function LinearAlgebra.pinv(t::AbstractTensorMap; kwargs...)
     T = float(scalartype(t))
     tpinv = similar(t, T, domain(t) ← codomain(t))
     # TODO: fix so that `rtol` used total tensor norm instead of per block
-    for (c, b) in blocks(t)
-        copy!(block(tpinv, c), pinv(b; kwargs...))
+    foreachblock(blocks(t), blocks(tpinv)) do _, (b, bpinv)
+        copy!(bpinv, pinv(b; kwargs...))
+        return nothing
     end
     return tpinv
 end
@@ -407,9 +413,7 @@ function Base.:(\)(t1::AbstractTensorMap, t2::AbstractTensorMap)
 
     T = float(promote_type(scalartype(t1), scalartype(t2)))
     t = similar(t1, T, domain(t1) ← domain(t2))
-    for (c, b) in blocks(t)
-        copy!(b, block(t1, c) \ block(t2, c))
-    end
+    _solve_blocks!(\, blocks(t), blocks(t1), blocks(t2))
     return t
 end
 function Base.:(/)(t1::AbstractTensorMap, t2::AbstractTensorMap)
@@ -417,10 +421,23 @@ function Base.:(/)(t1::AbstractTensorMap, t2::AbstractTensorMap)
         throw(SpaceMismatch("non-matching domains in t1 / t2"))
     T = float(promote_type(scalartype(t1), scalartype(t2)))
     t = similar(t1, T, codomain(t1) ← codomain(t2))
-    for (c, b) in blocks(t)
-        copy!(b, block(t1, c) / block(t2, c))
-    end
+    _solve_blocks!(/, blocks(t), blocks(t1), blocks(t2))
     return t
+end
+# `t1` has a block for a sector `c` of `t` if and only if `t2` has one; if not, the blocks of `t1`
+# and `t2` are empty, `0 × n` and `0 × m` (for `\\`), and the solution vanishes
+function _solve_blocks!(op, blocks, blocks1, blocks2)
+    foreachsector(blocks, blocks1, blocks2) do c, ((has, token), (has1, token1), (_, token2))
+        has || return nothing
+        b = gettokenvalue(blocks, token)
+        if has1
+            copy!(b, op(gettokenvalue(blocks1, token1), gettokenvalue(blocks2, token2)))
+        else
+            zerovector!(b)
+        end
+        return nothing
+    end
+    return nothing
 end
 
 @deprecate exp!(t) exponential!(t)
@@ -433,8 +450,13 @@ function LinearAlgebra.sylvester(A::AbstractTensorMap, B::AbstractTensorMap, C::
     dom = codomain(B)
     T = float(promote_type(scalartype(A), scalartype(B), scalartype(C)))
     t = similar(C, T, cod ← dom)
-    for (c, b) in blocks(t)
-        copy!(b, sylvester(block(A, c), block(B, c), block(C, c)))
+    # `A` and `B` can have blocks for sectors that `t` and `C` do not have
+    tblocks, Ablocks, Bblocks, Cblocks = blocks(t), blocks(A), blocks(B), blocks(C)
+    foreachsector(tblocks, Ablocks, Bblocks, Cblocks) do c, ((has, token), tokA, tokB, tokC)
+        has || return nothing
+        a, bb, cc = _gettokenvalues(c, (Ablocks, Bblocks, Cblocks), (tokA, tokB, tokC))
+        copy!(gettokenvalue(tblocks, token), sylvester(a, bb, cc))
+        return nothing
     end
     return t
 end
@@ -447,14 +469,10 @@ for f in (:cos, :sin, :tan, :cot, :cosh, :sinh, :tanh, :coth, :atan, :acot, :asi
             throw(SpaceMismatch("`$($sf)` of a tensor only exist when domain == codomain"))
         T = float(scalartype(t))
         tf = similar(t, T)
-        if T <: Real
-            for (c, b) in blocks(t)
-                copy!(block(tf, c), real(MatrixAlgebraKit.$f(b)))
-            end
-        else
-            for (c, b) in blocks(t)
-                copy!(block(tf, c), MatrixAlgebraKit.$f(b))
-            end
+        foreachblock(blocks(t), blocks(tf)) do _, (b, bf)
+            fb = MatrixAlgebraKit.$f(b)
+            copy!(bf, T <: Real ? real(fb) : fb)
+            return nothing
         end
         return tf
     end
@@ -467,8 +485,9 @@ for f in (:sqrt, :log, :asin, :acos, :acosh, :atanh, :acoth)
             throw(SpaceMismatch("`$($sf)` of a tensor only exist when domain == codomain"))
         T = complex(float(scalartype(t)))
         tf = similar(t, T)
-        for (c, b) in blocks(t)
-            copy!(block(tf, c), $f(b))
+        foreachblock(blocks(t), blocks(tf)) do _, (b, bf)
+            copy!(bf, $f(b))
+            return nothing
         end
         return tf
     end
@@ -513,10 +532,7 @@ function catdomain(t1::AbstractTensorMap{<:Any, S, N₁, 1}, t2::AbstractTensorM
     V = V1 ⊕ V2
     T = promote_type(scalartype(t1), scalartype(t2))
     t = similar(t1, T, codomain(t1) ← V)
-    for (c, b) in blocks(t)
-        b[:, 1:dim(V1, c)] .= block(t1, c)
-        b[:, dim(V1, c) .+ (1:dim(V2, c))] .= block(t2, c)
-    end
+    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), 2)
     return t
 end
 
@@ -557,11 +573,29 @@ function catcodomain(t1::AbstractTensorMap{<:Any, S, 1, N₂}, t2::AbstractTenso
     V = V1 ⊕ V2
     T = promote_type(scalartype(t1), scalartype(t2))
     t = similar(t1, T, V ← domain(t1))
-    for (c, b) in blocks(t)
-        b[1:dim(V1, c), :] .= block(t1, c)
-        b[dim(V1, c) .+ (1:dim(V2, c)), :] .= block(t2, c)
-    end
+    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), 1)
     return t
+end
+
+# copy the block of `iter` with lookup result `(found, token)` into `b` along dimension `d`, after
+# the first `n` slices, and return the number of slices filled
+function _cat_block!(b, d::Int, n::Int, iter, (found, token))
+    found || return n
+    bi = gettokenvalue(iter, token)
+    selectdim(b, d, n .+ (1:size(bi, d))) .= bi
+    return n + size(bi, d)
+end
+# concatenate the blocks of `t1` and `t2` along dimension `d`; `t1` or `t2` has no block for a
+# sector `c` of `t` if its concatenated space does not contain `c`
+function _cat_blocks!(blocks, blocks1, blocks2, d::Int)
+    foreachsector(blocks, blocks1, blocks2) do c, ((has, token), tok1, tok2)
+        has || return nothing
+        b = gettokenvalue(blocks, token)
+        n = _cat_block!(b, d, 0, blocks1, tok1)
+        _cat_block!(b, d, n, blocks2, tok2)
+        return nothing
+    end
+    return nothing
 end
 
 """
