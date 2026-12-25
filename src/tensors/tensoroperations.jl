@@ -118,22 +118,15 @@ end
     return nothing
 end
 
-function _use_blas_scalars(C, A, B)
-    T = scalartype(C)
-    isconcretetype(T) && T <: BlasFloat || return false
-    return all((C, A, B)) do t
-        (t isa AdjointTensorMap ? parent(t) : t) isa TensorMapWithStorage{T, Vector{T}}
-    end
-end
-
-function _contract_scalars(C, A, B, α, β)
-    # Share the contraction plan across assignment, accumulation and scaling.
-    if _use_blas_scalars(C, A, B)
-        T = scalartype(C)
-        α = α isa Union{One, Zero} ? convert(T, α) : α
-        β = β isa Union{One, Zero} ? convert(T, β) : β
-    end
-    return α, β
+# Share contraction planning across assignment, accumulation and scaling.
+_contract_scalars(C, A, B, α, β) = (α, β)
+function _contract_scalars(
+        C::AbstractTensorMap{T}, A::AbstractTensorMap{T}, B::AbstractTensorMap{T}, α, β
+    ) where {T <: BlasFloat}
+    isconcretetype(T) || return α, β
+    α′ = α isa Union{One, Zero} ? convert(T, α) : α
+    β′ = β isa Union{One, Zero} ? convert(T, β) : β
+    return α′, β′
 end
 
 function TO.tensorcontract!(
@@ -426,6 +419,21 @@ function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
         (notwistA, (twists..., map(Returns(false), pB[2])...))
 end
 
+# Zero() suppresses NaNs from an overwritten destination even when α != 1.
+_restore_unit(x, T) = x
+function _restore_unit(x::BlasFloat, ::Type{<:BlasFloat})
+    x === zero(x) && return Zero()
+    x === one(x) && return One()
+    return x
+end
+
+# Restore one coefficient at a time so tensoradd! remains statically dispatched.
+function _add_contract!(C, Cnew, pAB, α, β, backend, allocator)
+    T = scalartype(C)
+    add!(a) = TO.tensoradd!(C, Cnew, pAB, false, a, _restore_unit(β, T), backend, allocator)
+    return add!(_restore_unit(α, T))
+end
+
 function blas_contract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple,
@@ -469,20 +477,14 @@ function blas_contract!(
     ipAB = TO.oindABinC(pAB, pAnew, pBnew)
     copyC = !TO.isblasdestination(C, ipAB)
 
-    # Keep the unit-coefficient paths for small matrix products and output permutations.
-    unit_update = _use_blas_scalars(C, A, B) && α === one(TC) && (β === zero(TC) || β === one(TC))
     if copyC
         Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
         mul!(Cnew, Anew, Bnew)
-        if unit_update
-            β′ = iszero(β) ? Zero() : One()
-            TO.tensoradd!(C, Cnew, pAB, false, One(), β′, backend, allocator)
-        else
-            TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-        end
+        _add_contract!(C, Cnew, pAB, α, β, backend, allocator)
         TO.tensorfree!(Cnew, allocator)
     else
         Cnew = permute(C, ipAB)
+        unit_update = TC <: BlasFloat && α === one(TC) && (β === zero(TC) || β === one(TC))
         if unit_update
             mul!(Cnew, Anew, Bnew, true, isone(β))
         else
