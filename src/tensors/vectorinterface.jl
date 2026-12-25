@@ -8,8 +8,9 @@ function VectorInterface.zerovector(t::AbstractTensorMap, ::Type{S}) where {S <:
     return zerovector!(similar(t, S))
 end
 function VectorInterface.zerovector!(t::AbstractTensorMap)
-    for (c, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         zerovector!(b)
+        return nothing
     end
     return t
 end
@@ -26,8 +27,9 @@ function VectorInterface.scale(t::AbstractTensorMap, α::Number)
     return scale!(zerovector(t, T), t, α)
 end
 function VectorInterface.scale!(t::AbstractTensorMap, α::Number)
-    for (c, b) in blocks(t)
+    foreachblock(blocks(t)) do _, (b,)
         scale!(b, α)
+        return nothing
     end
     return t
 end
@@ -42,8 +44,9 @@ function VectorInterface.scale!!(t::AbstractTensorMap, α::Number)
 end
 function VectorInterface.scale!(ty::AbstractTensorMap, tx::AbstractTensorMap, α::Number)
     space(ty) == space(tx) || throw(SpaceMismatch(lazy"$(space(ty)) ≠ $(space(tx))"))
-    for ((cy, by), (cx, bx)) in zip(blocks(ty), blocks(tx))
+    foreachblock(blocks(ty), blocks(tx)) do _, (by, bx)
         scale!(by, bx, α)
+        return nothing
     end
     return ty
 end
@@ -85,8 +88,9 @@ function VectorInterface.add!(
         ty::AbstractTensorMap, tx::AbstractTensorMap, α::Number, β::Number
     )
     space(ty) == space(tx) || throw(SpaceMismatch(lazy"$(space(ty)) ≠ $(space(tx))"))
-    for ((cy, by), (cx, bx)) in zip(blocks(ty), blocks(tx))
+    foreachblock(blocks(ty), blocks(tx)) do _, (by, bx)
         add!(by, bx, α, β)
+        return nothing
     end
     return ty
 end
@@ -115,11 +119,9 @@ function VectorInterface.inner(tx::AbstractTensorMap, ty::AbstractTensorMap)
     space(tx) == space(ty) || throw(SpaceMismatch(lazy"$(space(tx)) ≠ $(space(ty))"))
     InnerProductStyle(tx) === EuclideanInnerProduct() || throw_invalid_innerproduct(:inner)
     T = VectorInterface.promote_inner(tx, ty)
-    s = zero(T)
-    for ((cx, bx), (cy, by)) in zip(blocks(tx), blocks(ty))
-        s += convert(T, dim(cx)) * inner(bx, by)
+    return mapreduceblock(+, zero(T), blocks(tx), blocks(ty)) do c, (bx, by)
+        return convert(T, dim(c)) * inner(bx, by)
     end
-    return s
 end
 function VectorInterface.inner(tx::TensorMap, ty::TensorMap)
     space(tx) == space(ty) || throw(SpaceMismatch(lazy"$(space(tx)) ≠ $(space(ty))"))
@@ -128,13 +130,10 @@ function VectorInterface.inner(tx::TensorMap, ty::TensorMap)
         return inner(tx.data, ty.data)
     else
         T = VectorInterface.promote_inner(tx, ty)
-        s = zero(T)
-        for c in blocksectors(tx)
-            bx = parent(block(tx, c)) # matrix structure (reshape) does not matter
-            by = parent(block(ty, c)) # but does lead to slower path in inner
-            s += convert(T, dim(c)) * inner(bx, by)
+        # the matrix structure (reshape) does not matter, but does lead to a slower path in inner
+        return mapreduceblock(+, zero(T), blocks(tx), blocks(ty)) do c, (bx, by)
+            return convert(T, dim(c)) * inner(parent(bx), parent(by))
         end
     end
-    return s
 end
 # TODO: do we need a fast path for `AdjointTensorMap` instances?
