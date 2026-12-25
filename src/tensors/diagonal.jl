@@ -189,6 +189,7 @@ function Dictionaries.gettokenvalue(iter::DiagonalBlocks, token)
     r = gettokenvalue(iter.structure, token)
     return Diagonal(view(iter.t.data, r))
 end
+_emptyblock(iter::DiagonalBlocks, c::Sector) = Diagonal(view(iter.t.data, 1:0))
 
 # Indexing and getting and setting the data at the subblock level
 #-----------------------------------------------------------------
