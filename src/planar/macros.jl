@@ -71,10 +71,10 @@ function planarparser(planarexpr, kwargs...)
                 throw(ArgumentError("Invalid use of `costcheck`, should be `costcheck=warn` or `costcheck=cache`"))
             parser.contractioncostcheck = val
         elseif name == :opt
-            if val isa Bool && val
-                optdict = TO.optdata(planarexpr)
+            optdict = if val isa Bool && val
+                TO.optdata(planarexpr)
             elseif val isa Expr
-                optdict = TO.optdata(val, planarexpr)
+                TO.optdata(val, planarexpr)
             else
                 throw(ArgumentError("Invalid use of `opt`, should be `opt=true` or `opt=OptExpr`"))
             end
@@ -116,15 +116,13 @@ function _plansor(expr, kwargs...)
     isnothing(i) &&
         throw(ArgumentError("`@plansor` needs at least one input tensor other than the braiding tensor `τ`"))
     targetobj = inputtensors[i]
-    if !isa(targetobj, Symbol)
-        targetsym = gensym(string(targetobj))
+    targetsym = targetobj isa Symbol ? targetobj : gensym(string(targetobj))
+    args = Any[]
+    if !(targetobj isa Symbol)
         expr = TO.replacetensorobjects(expr) do obj, leftind, rightind
             return obj == targetobj ? targetsym : obj
         end
-        args = Any[(:($targetsym = $targetobj))]
-    else
-        targetsym = targetobj
-        args = Any[]
+        push!(args, :($targetsym = $targetobj))
     end
 
     tparser = TO.tensorparser(expr, kwargs...)
