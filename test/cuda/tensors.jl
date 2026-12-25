@@ -756,8 +756,10 @@ end
         @tensor C[i k; j l] = α * dA[i j; a b] * dB[a b; k l]
         @test adapt(Array, C) ≈ expected
 
-        fill!(C.data, TC(NaN))
-        TO.tensorcontract!(C, dA, p, false, dB, p, false, q, T(2), zero(T))
-        @test adapt(Array, C) ≈ expected
+        for β in (zero(T), -zero(T))
+            fill!(C.data, TC(NaN))
+            TO.tensorcontract!(C, dA, p, false, dB, p, false, q, T(2), β)
+            @test adapt(Array, C) ≈ expected
+        end
     end
 end
