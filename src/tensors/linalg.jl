@@ -532,7 +532,7 @@ function catdomain(t1::AbstractTensorMap{<:Any, S, N₁, 1}, t2::AbstractTensorM
     V = V1 ⊕ V2
     T = promote_type(scalartype(t1), scalartype(t2))
     t = similar(t1, T, codomain(t1) ← V)
-    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), 2)
+    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), Val(2))
     return t
 end
 
@@ -573,21 +573,25 @@ function catcodomain(t1::AbstractTensorMap{<:Any, S, 1, N₂}, t2::AbstractTenso
     V = V1 ⊕ V2
     T = promote_type(scalartype(t1), scalartype(t2))
     t = similar(t1, T, V ← domain(t1))
-    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), 1)
+    _cat_blocks!(blocks(t), blocks(t1), blocks(t2), Val(1))
     return t
 end
 
 # copy the block of `iter` with lookup result `(found, token)` into `b` along dimension `d`, after
 # the first `n` slices, and return the number of slices filled
-function _cat_block!(b, d::Int, n::Int, iter, (found, token))
+function _cat_block!(b, d::Val, n::Int, iter, (found, token))
     found || return n
     bi = gettokenvalue(iter, token)
-    selectdim(b, d, n .+ (1:size(bi, d))) .= bi
-    return n + size(bi, d)
+    m = size(bi, _valdim(d))
+    _catslice(b, d, n .+ (1:m)) .= bi
+    return n + m
 end
+_valdim(::Val{d}) where {d} = d
+_catslice(b, ::Val{1}, r) = view(b, r, :)
+_catslice(b, ::Val{2}, r) = view(b, :, r)
 # concatenate the blocks of `t1` and `t2` along dimension `d`; `t1` or `t2` has no block for a
 # sector `c` of `t` if its concatenated space does not contain `c`
-function _cat_blocks!(blocks, blocks1, blocks2, d::Int)
+function _cat_blocks!(blocks, blocks1, blocks2, d::Val)
     foreachsector(blocks, blocks1, blocks2) do c, ((has, token), tok1, tok2)
         has || return nothing
         b = gettokenvalue(blocks, token)
