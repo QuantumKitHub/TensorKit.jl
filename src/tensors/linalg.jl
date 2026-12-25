@@ -365,13 +365,15 @@ end
 # spaces or number of indices, so this is compiled per block type rather than per tensor type
 # the blocks are looked up with `gettoken` and `gettokenvalue`, such that each sector is looked up
 # once, and a block is only constructed if both `A` and `B` have it
-@noinline function _mul_blocks!(iterC, iterA, iterB, α, β)
+function _mul_blocks!(iterC, iterA, iterB, α, β)
     for (c, C) in iterC
         foundA, tokenA = gettoken(iterA, c)
         foundB, tokenB = gettoken(iterB, c)
         if foundA && foundB
             mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
-        elseif β != one(β)
+        elseif iszero(β)
+            fill!(C, zero(eltype(C)))
+        elseif !isone(β)
             rmul!(C, β)
         end
     end

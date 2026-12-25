@@ -29,11 +29,28 @@ end
 Base.getindex(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = block(iter.t, c)
 hasblock(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter.t, c)
 
-# Block iterators also support the token interface of Dictionaries.jl: `gettoken(iter, c)` returns
-# whether there is a block `c` and a token, from which `gettokenvalue(iter, token)` retrieves the
-# block without looking up the sector again. By default, the token is the sector itself.
-Dictionaries.gettoken(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = hasblock(iter, c), c
-Dictionaries.gettokenvalue(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = iter[c]
+# Custom block iterators can use the sector itself as a lookup token.
+Dictionaries.tokentype(iter::BlockIterator) = sectortype(iter.t)
+Dictionaries.gettoken(iter::BlockIterator, c::Sector) = hasblock(iter, c), c
+Dictionaries.gettokenvalue(iter::BlockIterator, c) = iter[c]
+function Dictionaries.iteratetoken(iter::BlockIterator, state...)
+    next = iterate(iter, state...)
+    isnothing(next) && return nothing
+    (c, _), newstate = next
+    return c, newstate
+end
+
+# Reuse the structure's tokens when it supports direct lookup.
+const IndexedBlocks = BlockIterator{T, S} where {T, S <: Union{Indices, Dictionary, SectorDict}}
+Dictionaries.tokentype(iter::IndexedBlocks) = Dictionaries.tokentype(iter.structure)
+Dictionaries.gettoken(iter::IndexedBlocks, c::Sector) = gettoken(iter.structure, c)
+function Dictionaries.iteratetoken(iter::IndexedBlocks, state...)
+    s = iter.structure
+    return Dictionaries.iteratetoken(s isa Dictionary ? keys(s) : s, state...)
+end
+function Dictionaries.gettokenvalue(iter::BlockIterator{<:Any, <:Indices}, token)
+    return block(iter.t, gettokenvalue(iter.structure, token))
+end
 
 """
     struct AdjointBlockIterator{I}
@@ -62,6 +79,8 @@ function Base.iterate(iter::AdjointBlockIterator, state...)
 end
 Base.getindex(iter::AdjointBlockIterator, c::Sector) = adjoint(iter.parent[c])
 hasblock(iter::AdjointBlockIterator, c::Sector) = hasblock(iter.parent, c)
+Dictionaries.tokentype(iter::AdjointBlockIterator) = Dictionaries.tokentype(iter.parent)
+Dictionaries.iteratetoken(iter::AdjointBlockIterator, state...) = Dictionaries.iteratetoken(iter.parent, state...)
 Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
 Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 

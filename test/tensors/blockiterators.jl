@@ -1,0 +1,45 @@
+using Test
+using TensorKit
+using TensorKit: Dictionaries, hasblock
+using LinearAlgebra: mul!
+
+@testset "Block lookup" begin
+    V = U1Space(0 => 2, 1 => 3)
+    W = U1Space(0 => 2, 2 => 4)
+    A = rand(ComplexF64, V ← W)
+    D = DiagonalTensorMap(rand(5), V)
+    @test typeof(blocks(A)) === typeof(blocks(rand(ComplexF64, V ⊗ V ← W)))
+    @test size(block(A, U1Irrep(1))) == (3, 0)
+    @test size(block(A, U1Irrep(2))) == (0, 4)
+    @test size(block(A, U1Irrep(3))) == (0, 0)
+    for t in (A, A', D)
+        bs = blocks(t)
+        @test isconcretetype(Dictionaries.tokentype(bs))
+        next = Dictionaries.iteratetoken(bs)
+        for (c, b) in bs
+            @test hasblock(bs, c)
+            found, token = Dictionaries.gettoken(bs, c)
+            @test found
+            @test Dictionaries.gettokenvalue(bs, token) == bs[c] == block(t, c) == b
+            token, state = next
+            @test Dictionaries.gettokenvalue(bs, token) == b
+            next = Dictionaries.iteratetoken(bs, state)
+        end
+        @test isnothing(next)
+        @test !hasblock(bs, U1Irrep(3))
+        @test !first(Dictionaries.gettoken(bs, U1Irrep(3)))
+    end
+end
+
+@testset "Output sector absent from the inner space" begin
+    V = U1Space(0 => 2, 1 => 3)
+    W = U1Space(0 => 2)
+    A = rand(ComplexF64, V ← W)
+    C = rand(ComplexF64, V ← V)
+    b = block(C, U1Irrep(1))
+    for β in (false, TensorKit.Zero(), 0.0, 1.0, 2.5)
+        fill!(b, iszero(β) ? NaN : 2)
+        mul!(C, A, A', 2.5, β)
+        @test all(==(iszero(β) ? 0 : 2β), b)
+    end
+end

@@ -501,8 +501,7 @@ function Base.iterate(iter::BlockIterator{<:DenseVector}, state...)
 end
 
 hasblock(iter::BlockIterator{<:DenseVector}, c::Sector) = haskey(iter.structure, c)
-Dictionaries.gettoken(iter::BlockIterator{<:DenseVector}, c::Sector) = gettoken(iter.structure, c)
-function Dictionaries.gettokenvalue(iter::BlockIterator{<:DenseVector}, token)
+function Dictionaries.gettokenvalue(iter::BlockIterator{<:DenseVector, <:Dictionary}, token)
     sz, r = gettokenvalue(iter.structure, token)
     return reshape(view(iter.t, r), sz)
 end
