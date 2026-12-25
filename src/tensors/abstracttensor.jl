@@ -373,7 +373,9 @@ fusionblocks(t::AbstractTensorMap) = fusionblocks(space(t))
     blocks(t::AbstractTensorMap)
 
 Return an iterator over all blocks of a tensor, i.e. all coupled sectors and their
-corresponding matrix blocks.
+corresponding matrix blocks. For `TensorMap`, its adjoint and `DiagonalTensorMap`,
+indexing `blocks(t)[c]` throws a `KeyError` if the sector is absent. Use `hasblock(t, c)`
+to test membership or `block(t, c)` to obtain a correctly shaped empty block.
 
 See also [`block`](@ref), [`blocksectors`](@ref), [`blockdim`](@ref) and [`hasblock`](@ref).
 """

@@ -181,7 +181,7 @@ end
 
 function Base.getindex(iter::BlockIterator{<:DiagonalTensorMap}, c::Sector)
     sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
-    r = get(iter.structure, c, 1:0)
+    r = iter.structure[c]
     return Diagonal(view(iter.t.data, r))
 end
 

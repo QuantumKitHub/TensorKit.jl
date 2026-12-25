@@ -463,7 +463,15 @@ end
 
 # Getting and setting the data at the block level
 #-------------------------------------------------
-block(t::TensorMap, c::Sector) = blocks(t)[c]
+function block(t::TensorMap, c::Sector)
+    sectortype(t) === typeof(c) || throw(SectorMismatch())
+    sz, r = get(blockstructure(t), c) do
+        # A missing sector can still have a nonzero dimension on one side.
+        dims = (blockdim(codomain(t), c), blockdim(domain(t), c))
+        return dims, 1:0
+    end
+    return reshape(view(t.data, r), sz)
+end
 
 blocks(t::TensorMap) = BlockIterator(t, blockstructure(space(t)))
 
@@ -480,18 +488,10 @@ end
 
 function Base.getindex(iter::BlockIterator{<:TensorMap}, c::Sector)
     sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
-    found, token = gettoken(iter.structure, c)
-    if found
-        (d₁, d₂), r = gettokenvalue(iter.structure, token)
-        return reshape(view(iter.t.data, r), (d₁, d₂))
-    else
-        # if c is not a key, at least one of the two dimensions will be zero:
-        # it then does not matter where exactly we construct a view in `t.data`,
-        # as it will have length zero anyway
-        d₁ = blockdim(codomain(iter.t), c)
-        d₂ = blockdim(domain(iter.t), c)
-        return reshape(view(iter.t.data, 1:(d₁ * d₂)), (d₁, d₂))
+    sz, r = get(iter.structure, c) do
+        throw(KeyError(c))
     end
+    return reshape(view(iter.t.data, r), sz)
 end
 
 # Getting and setting the data at the subblock level
