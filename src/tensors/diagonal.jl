@@ -181,6 +181,7 @@ function Base.iterate(iter::DiagonalBlocks, state...)
 end
 
 Dictionaries.istokenizable(::DiagonalBlocks) = true
+Base.keys(iter::DiagonalBlocks) = keys(iter.structure)
 Dictionaries.tokentype(iter::DiagonalBlocks) = Dictionaries.tokentype(iter.structure)
 Dictionaries.gettoken(iter::DiagonalBlocks, c::Sector) = gettoken(iter.structure, c)
 Dictionaries.iteratetoken(iter::DiagonalBlocks, state...) = Dictionaries.iteratetoken(iter.structure, state...)

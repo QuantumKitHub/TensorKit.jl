@@ -61,3 +61,23 @@ end
     @test Dictionaries.gettoken(bs, Trivial()) == (true, Trivial())
     @test bs[Trivial()] == block(t, Trivial())
 end
+
+@testset "Sorted union of block sectors" begin
+    V = U1Space(i => 2 for i in -3:3)
+    W = U1Space(i => 1 for i in 0:5)
+    ts = (rand(V ⊗ V ← V), rand(W ← V)', DiagonalTensorMap(rand(reduceddim(W)), W))
+    iters = map(blocks, ts)
+    u = TensorKit.SortedSectorUnion(map(keys, iters))
+    cs = sort!(unique!(vcat(map(t -> collect(blocksectors(t)), ts)...)))
+    @test collect(u) == cs
+    @test isempty(collect(TensorKit.SortedSectorUnion((U1Irrep[], U1Irrep[]))))
+    seen = U1Irrep[]
+    TensorKit.foreachsector(iters...) do c, tokens
+        push!(seen, c)
+        for (iter, t, (found, token)) in zip(iters, ts, tokens)
+            @test found == hasblock(iter, c)
+            found && @test Dictionaries.gettokenvalue(iter, token) == block(t, c)
+        end
+    end
+    @test seen == cs
+end

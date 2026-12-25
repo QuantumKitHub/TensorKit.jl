@@ -355,30 +355,25 @@ function LinearAlgebra.mul!(
         throw(SpaceMismatch(lazy"$(space(tC)) ≠ $(space(tA)) * $(space(tB))"))
     α, β = _blasscalar(α), _blasscalar(β)
 
+    # `foreachsector` is a function barrier on the block iterators, which do not depend on the
+    # number of indices, such that tensors of different ranks share the compiled block loop
+    iterC, iterA, iterB = blocks(tC), blocks(tA), blocks(tB)
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        _mul_blocks!(blocks(tC), blocks(tA), blocks(tB), α, β)
-    end
-    return tC
-end
-
-# Keep the tensor ranks out of the block loop so different ranks share compiled code.
-function _mul_blocks!(iterC, iterA, iterB, α, β)
-    for (c, C) in iterC
-        # Look up each sector once. Build the views only if both blocks exist.
-        foundA, tokenA = gettoken(iterA, c)
-        foundB, tokenB = gettoken(iterB, c)
-        if foundA && foundB
-            A = gettokenvalue(iterA, tokenA)
-            B = gettokenvalue(iterB, tokenB)
-            mul!(C, A, B, α, β)
-        elseif iszero(β)
-            # Overwrite even if C contains NaNs.
-            zerovector!(C)
-        elseif !isone(β)
-            scale!(C, β)
+        foreachsector(iterC, iterA, iterB) do c, ((hasC, tokenC), (hasA, tokenA), (hasB, tokenB))
+            hasC || return nothing
+            C = gettokenvalue(iterC, tokenC)
+            if hasA && hasB
+                mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
+            elseif iszero(β)
+                # Overwrite even if C contains NaNs.
+                zerovector!(C)
+            elseif !isone(β)
+                scale!(C, β)
+            end
+            return nothing
         end
     end
-    return nothing
+    return tC
 end
 
 # TODO: consider spawning threads for different blocks, support backends

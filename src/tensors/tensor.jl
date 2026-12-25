@@ -494,6 +494,7 @@ function Base.iterate(iter::DenseBlocks, state...)
 end
 
 Dictionaries.istokenizable(::DenseBlocks) = true
+Base.keys(iter::DenseBlocks) = keys(iter.structure)
 Dictionaries.tokentype(iter::DenseBlocks) = Dictionaries.tokentype(iter.structure)
 Dictionaries.gettoken(iter::DenseBlocks, c::Sector) = gettoken(iter.structure, c)
 Dictionaries.iteratetoken(iter::DenseBlocks, state...) = Dictionaries.iteratetoken(keys(iter.structure), state...)

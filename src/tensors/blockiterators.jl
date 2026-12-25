@@ -102,6 +102,66 @@ Dictionaries.iteratetoken(iter::AdjointBlockIterator, state...) = Dictionaries.i
 Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
 Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 
+"""
+    foreachsector(f, iters::AbstractBlockIterator...)
+
+Call `f(c, tokens)` for every sector `c` in which at least one of the block iterators `iters`
+has a block, where `tokens` holds `gettoken(iter, c)`, i.e. a pair `(found, token)`, for each
+iterator. `f` decides what a missing block means, and builds the blocks it needs with
+`gettokenvalue(iter, token)`.
+
+The loop is behind a function barrier on the block iterators: for a `TensorMap`, it only depends
+on the type of its blocks, and not on its spaces or number of indices.
+"""
+@noinline function foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+    for c in SortedSectorUnion(map(keys, iters))
+        f(c, map(iter -> gettoken(iter, c), iters))
+    end
+    return nothing
+end
+
+"""
+    SortedSectorUnion(sectors::Tuple)
+
+Lazy iterator over the sorted union of the collections of sectors in `sectors`, each of which is
+sorted, as the block sectors of a tensor are. It merges them without allocating: its state holds
+the next element of each collection.
+"""
+struct SortedSectorUnion{I <: Sector, T <: Tuple}
+    sectors::T
+end
+SortedSectorUnion(sectors::Tuple) = SortedSectorUnion{eltype(first(sectors)), typeof(sectors)}(sectors)
+
+Base.IteratorSize(::Type{<:SortedSectorUnion}) = Base.SizeUnknown()
+Base.eltype(::Type{<:SortedSectorUnion{I}}) where {I} = I
+
+@inline Base.iterate(u::SortedSectorUnion) = _iterate_union(u, map(iterate, u.sectors))
+@inline Base.iterate(u::SortedSectorUnion, nexts) = _iterate_union(u, nexts)
+@inline function _iterate_union(u::SortedSectorUnion, nexts::Tuple)
+    c = _minhead(nexts)
+    isnothing(c) && return nothing
+    # advance every collection whose next element is `c`
+    nexts′ = map(u.sectors, nexts) do cs, next
+        @inline
+        return (!isnothing(next) && isequal(first(next), c)) ? iterate(cs, last(next)) : next
+    end
+    return c, nexts′
+end
+# the smallest next element of the collections, or `nothing` if they are all exhausted
+@inline _minhead(::Tuple{}) = nothing
+@inline function _minhead(nexts::Tuple)
+    a = _minhead(Base.tail(nexts))
+    next = first(nexts)
+    isnothing(next) && return a
+    b = first(next)
+    return (isnothing(a) || isless(b, a)) ? b : a
+end
+
+# the sectors of a block iterator, sorted, without building its blocks
+Base.keys(iter::AbstractBlockIterator) = (c for (c, _) in iter)
+Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = iter.structure
+Base.keys(iter::AdjointBlockIterator) = keys(iter.parent)
+
 # TODO: fast-path when structures are the same?
 # TODO: implement scheduler
 """
