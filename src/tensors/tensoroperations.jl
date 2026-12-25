@@ -422,8 +422,8 @@ end
 # Zero() suppresses NaNs from an overwritten destination even when α != 1.
 _restore_unit(x, T) = x
 function _restore_unit(x::BlasFloat, ::Type{<:BlasFloat})
-    x === zero(x) && return Zero()
-    x === one(x) && return One()
+    iszero(x) && return Zero()
+    isone(x) && return One()
     return x
 end
 
