@@ -8,12 +8,13 @@ import EnzymeTestUtils: to_vec, from_vec, rand_tangent
 function EnzymeTestUtils.to_vec(x::TensorMap, seen_vecs::EnzymeTestUtils.AliasDict)
     has_seen = haskey(seen_vecs, x)
     is_const = Enzyme.Compiler.guaranteed_const(Core.Typeof(x))
-    if has_seen || is_const
-        x_vec = Float32[]
+    x_vec, back = if has_seen || is_const
+        Float32[], nothing
     else
         vec_of_vecs = [b * TensorKit.sqrtdim(c) for (c, b) in blocks(x)]
-        x_vec, back = to_vec(vec_of_vecs)
-        seen_vecs[x] = x_vec
+        result = to_vec(vec_of_vecs)
+        seen_vecs[x] = first(result)
+        result
     end
     function TensorMap_from_vec(x_vec_new::AbstractVector, seen_xs::EnzymeTestUtils.AliasDict)
         if xor(has_seen, haskey(seen_xs, x))
@@ -46,12 +47,13 @@ end
 function EnzymeTestUtils.to_vec(v::TensorKit.SectorVector, seen_vecs::EnzymeTestUtils.AliasDict)
     has_seen = haskey(seen_vecs, v)
     is_const = Enzyme.Compiler.guaranteed_const(Core.Typeof(v))
-    if has_seen || is_const
-        v_vec = Float32[]
+    v_vec, back = if has_seen || is_const
+        Float32[], nothing
     else
         vec_of_vecs = [b * TensorKit.sqrtdim(c) for (c, b) in pairs(v)]
-        v_vec, back = to_vec(vec_of_vecs)
-        seen_vecs[v] = v_vec
+        result = to_vec(vec_of_vecs)
+        seen_vecs[v] = first(result)
+        result
     end
     function SectorVector_from_vec(v_vec_new::AbstractVector, seen_xs::EnzymeTestUtils.AliasDict)
         if xor(has_seen, haskey(seen_xs, v))

@@ -15,9 +15,9 @@ function Mooncake.rrule!!(
     # primal call
     C_cache = copy(C)
     AB = if _needs_tangent(α)
-        AB = A * B
-        add!(C, AB, α, β)
-        AB
+        tmp = A * B
+        add!(C, tmp, α, β)
+        tmp
     else
         mul!(C, A, B, α, β)
         nothing
