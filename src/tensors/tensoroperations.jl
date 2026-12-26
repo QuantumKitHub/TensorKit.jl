@@ -419,21 +419,6 @@ function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
         (notwistA, (twists..., map(Returns(false), pB[2])...))
 end
 
-# Zero() suppresses NaNs from an overwritten destination even when α != 1.
-_restore_unit(x, T) = x
-function _restore_unit(x::BlasFloat, ::Type{<:BlasFloat})
-    iszero(x) && return Zero()
-    isone(x) && return One()
-    return x
-end
-
-# Restore one coefficient at a time so tensoradd! remains statically dispatched.
-function _add_contract!(C, Cnew, pAB, α, β, backend, allocator)
-    T = scalartype(C)
-    add!(a) = TO.tensoradd!(C, Cnew, pAB, false, a, _restore_unit(β, T), backend, allocator)
-    return add!(_restore_unit(α, T))
-end
-
 function blas_contract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple,
@@ -480,7 +465,18 @@ function blas_contract!(
     if copyC
         Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
         mul!(Cnew, Anew, Bnew)
-        _add_contract!(C, Cnew, pAB, α, β, backend, allocator)
+        # Keep zero and one out of the permutation closure.
+        if TC <: BlasFloat
+            α isa BlasFloat && iszero(α) && (α = Zero())
+            α isa BlasFloat && isone(α) && (α = One())
+            β isa BlasFloat && isone(β) && (β = One())
+        end
+        # Overwriting C must discard NaNs even when α != 1.
+        if TC <: BlasFloat && β isa BlasFloat && iszero(β)
+            TO.tensoradd!(C, Cnew, pAB, false, α, Zero(), backend, allocator)
+        else
+            TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+        end
         TO.tensorfree!(Cnew, allocator)
     else
         Cnew = permute(C, ipAB)
