@@ -272,6 +272,16 @@ function _norm(blockiter, p::Real, init::Number)
         return mapreduce(max, blockiter; init = init) do (c, b)
             return oftype(init, maximum(abs, b; init))
         end
+    elseif p == 2
+        result = init
+        for (c, b) in blockiter
+            block_norm = oftype(init, norm(b))
+            # hypot(Inf, NaN) returns Inf, but a NaN block should propagate.
+            isnan(block_norm) && return block_norm
+            weight = sqrt(oftype(init, dim(c)))
+            result = hypot(result, weight * block_norm)
+        end
+        return result
     elseif p > 0 # finite positive p
         np = init
         for (c, b) in blockiter

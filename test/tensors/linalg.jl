@@ -3,6 +3,22 @@ using TensorKit
 using TensorKit: type_repr
 using LinearAlgebra: LinearAlgebra
 
+@testset "Weighted tensor 2-norm" begin
+    V = SU2Space(0 => 1, 1 => 1)
+    # The spin-0 and spin-1 blocks have weights one and three.
+    for a in (1.0, 1.0e200, 1.0e-200)
+        t = TensorMap([a, a], V ← V)
+        @test @constinferred(norm(t)) ≈ 2 * a
+        @test norm(t, 2) ≈ 2 * a
+        @test norm(t, 1) ≈ 4 * a
+        @test norm(t, Inf) == a
+    end
+
+    @test norm(TensorMap(BigFloat[0, 1], V ← V)) ≈ sqrt(BigFloat(3))
+    @test isnan(norm(TensorMap([Inf, NaN], V ← V)))
+    @test isnan(norm(TensorMap([NaN, Inf], V ← V)))
+end
+
 spacelist = default_spacelist(fast_tests)
 
 for V in spacelist
