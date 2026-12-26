@@ -280,6 +280,9 @@ end
         @test norm(t, Inf) == a
     end
 
+    @test isnan(norm(DiagonalTensorMap([Inf, 0.0, NaN], V)))
+    @test isnan(norm(DiagonalTensorMap([NaN, 0.0, Inf], V)))
+
     t = DiagonalTensorMap([3.0, 4.0], U1Space(0 => 1, 1 => 1))
     @test norm(t) ≈ 5
     @test_throws ArgumentError norm(t, 0)

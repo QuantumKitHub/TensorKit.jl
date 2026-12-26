@@ -413,7 +413,9 @@ function _weighted_diagonal_norm(t::DiagonalTensorMap, p, init)
         entries = view(t.data, (offset + 1):(offset + n))
         if p == 2
             # Avoid squaring very large or small sector norms.
-            result = hypot(result, sqrt(oftype(init, dim(c))) * norm(entries))
+            block_norm = norm(entries)
+            isnan(block_norm) && return block_norm
+            result = hypot(result, sqrt(oftype(init, dim(c))) * block_norm)
         else
             result += oftype(init, dim(c) * norm(entries, p)^p)
         end
