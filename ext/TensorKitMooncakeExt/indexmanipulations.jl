@@ -91,9 +91,9 @@ function Mooncake.rrule!!(
     # and store that instead of repeating the permutation in the pullback each time.
     # effectively, we replace `braid!` by `add ∘ braid`.
     Ap = if _needs_tangent(α)
-        Ap = braid(A, p, levels; copy = true, backend, allocator)
-        add!(C, Ap, α, β)
-        Ap
+        tmp = braid(A, p, levels; copy = true, backend, allocator)
+        add!(C, tmp, α, β)
+        tmp
     else
         TK.braid!(C, A, p, levels, α, β, backend, allocator)
         nothing
@@ -220,9 +220,9 @@ function twist!_rrule(C_ΔC, A_ΔA, inds_Δinds, α_Δα, β_Δβ, backend_Δbac
     # and store that instead of repeating the twist in the pullback each time.
     # effectively, we replace `twist!` by `add ∘ twist`.
     Ap = if _needs_tangent(α)
-        Ap = twist(A, inds; inv, copy = true, backend, allocator)
-        add!(C, Ap, α, β)
-        Ap
+        tmp = twist(A, inds; inv, copy = true, backend, allocator)
+        add!(C, tmp, α, β)
+        tmp
     else
         TK.twist!(C, A, inds, α, β, backend, allocator; inv)
         nothing
@@ -385,14 +385,14 @@ function Mooncake.rrule!!(::CoDual{typeof(removeunit)}, tsrc_Δtsrc::CoDual{<:Ab
 
     # tdst shares data with tsrc if <:TensorMap, in this case we have to deal with correctly
     # sharing address spaces
-    if tsrc isa TensorMap
-        tsrc_cache = copy(tsrc)
+    shared = tsrc isa TensorMap
+    tsrc_cache = shared ? copy(tsrc) : nothing
+    if shared
         tdst_Δtdst = CoDual(
             removeunit(tsrc, ival),
             removeunit(Mooncake.tangent(tsrc_Δtsrc), ival)
         )
     else
-        tsrc_cache = nothing
         tdst = removeunit(tsrc, ival)
         tdst_Δtdst = Mooncake.zero_fcodual(tdst)
     end
@@ -424,14 +424,14 @@ function Mooncake.rrule!!(
 
     # tdst shares data with tsrc if <:TensorMap & copy=false, in this case we have to deal with correctly
     # sharing address spaces
-    if tsrc isa TensorMap && !get(kwargs, :copy, false)
-        tsrc_cache = copy(tsrc)
+    shared = tsrc isa TensorMap && !get(kwargs, :copy, false)
+    tsrc_cache = shared ? copy(tsrc) : nothing
+    if shared
         tdst_Δtdst = CoDual(
             removeunit(tsrc, ival; kwargs...),
             removeunit(Mooncake.tangent(tsrc_Δtsrc), ival)
         )
     else
-        tsrc_cache = nothing
         tdst = removeunit(tsrc, ival; kwargs...)
         tdst_Δtdst = Mooncake.zero_fcodual(tdst)
     end
