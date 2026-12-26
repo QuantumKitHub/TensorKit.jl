@@ -284,6 +284,22 @@ end
 
 # VectorInterface
 # ---------------
+function VectorInterface.inner(tx::DiagonalTensorMap, ty::DiagonalTensorMap)
+    space(tx) == space(ty) || throw(SpaceMismatch(lazy"$(space(tx)) ≠ $(space(ty))"))
+    InnerProductStyle(tx) === EuclideanInnerProduct() || throw_invalid_innerproduct(:inner)
+    FusionStyle(sectortype(tx)) isa UniqueFusion && return inner(tx.data, ty.data)
+
+    # Walk the ranges of diagonalblockstructure once for both tensors.
+    s = zero(VectorInterface.promote_inner(tx, ty))
+    offset = 0
+    for c in blocksectors(tx)
+        d = dim(tx.domain, c)
+        r = (offset + 1):(offset + d)
+        s += oftype(s, dim(c)) * inner(view(tx.data, r), view(ty.data, r))
+        offset += d
+    end
+    return s
+end
 function VectorInterface.zerovector(d::DiagonalTensorMap, ::Type{S}) where {S <: Number}
     return DiagonalTensorMap(zerovector(d.data, S), d.domain)
 end

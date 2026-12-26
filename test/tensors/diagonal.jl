@@ -14,6 +14,15 @@ diagspacelist = (
     Vect[IsingBimodule]((1, 1, 0) => 2, (1, 1, 1) => 3),
 )
 
+@testset "Diagonal inner products across sectors" begin
+    V = SU2Space(0 => 2, 1 => 1)
+    x = DiagonalTensorMap(ComplexF32[1, 2im, 3], V)
+    y = DiagonalTensorMap(Float64[1, 2, 3], V)
+    # The spin-1 sector contributes three times its diagonal inner product.
+    @test @constinferred(dot(x, y)) ≈ (1 - 4im) + 3 * 9
+    @test_throws SpaceMismatch dot(x, DiagonalTensorMap(y.data, SU2Space(0 => 3)))
+end
+
 @testset "DiagonalTensor with domain $V" for V in diagspacelist
     @timedtestset "Basic properties and algebra" begin
         for T in (fast_tests ? (Float64, ComplexF64) : (Float32, Float64, ComplexF32, ComplexF64, BigFloat))
