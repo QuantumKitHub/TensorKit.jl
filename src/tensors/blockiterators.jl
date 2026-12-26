@@ -157,7 +157,7 @@ end
 
 # the sectors of a block iterator, sorted, without building its blocks
 Base.keys(iter::AbstractBlockIterator) = (c for (c, _) in iter)
-Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = iter.structure
+Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = blocksectors(iter.t)
 Base.keys(iter::AdjointBlockIterator) = keys(iter.parent)
 
 # TODO: fast-path when structures are the same?

@@ -81,3 +81,17 @@ end
     end
     @test seen == cs
 end
+
+@testset "Block iterator with cached metadata" begin
+    V = U1Space(0 => 1, 1 => 2)
+    t = rand(V ← V)
+    # BlockTensorKit stores a cache alongside the sectors in the iterator's structure.
+    iter = TensorKit.BlockIterator(t, (blocksectors(t), nothing))
+    @test collect(keys(iter)) == collect(blocksectors(t))
+    seen = U1Irrep[]
+    TensorKit.foreachsector(iter) do c, tokens
+        push!(seen, c)
+        @test only(tokens) == (true, c)
+    end
+    @test seen == collect(blocksectors(t))
+end
