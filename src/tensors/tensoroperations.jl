@@ -419,8 +419,10 @@ function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
         (notwistA, (twists..., map(Returns(false), pB[2])...))
 end
 
-function _add_permuted_product!(C, Cnew, pAB, α, β, backend, allocator)
+function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
     TC = scalartype(C)
+    Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
+    mul!(Cnew, A, B)
     # Keep zero and one out of the permutation closure.
     if TC <: BlasFloat
         α isa BlasFloat && iszero(α) && (α = Zero())
@@ -433,6 +435,7 @@ function _add_permuted_product!(C, Cnew, pAB, α, β, backend, allocator)
     else
         TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
     end
+    TO.tensorfree!(Cnew, allocator)
     return C
 end
 
@@ -480,10 +483,7 @@ function blas_contract!(
     copyC = !TO.isblasdestination(C, ipAB)
 
     if copyC
-        Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
-        mul!(Cnew, Anew, Bnew)
-        _add_permuted_product!(C, Cnew, pAB, α, β, backend, allocator)
-        TO.tensorfree!(Cnew, allocator)
+        _mul_permuted!(C, Anew, Bnew, ipAB, pAB, α, β, backend, allocator)
     else
         Cnew = permute(C, ipAB)
         unit_update = TC <: BlasFloat && α === one(TC) && (β === zero(TC) || β === one(TC))
