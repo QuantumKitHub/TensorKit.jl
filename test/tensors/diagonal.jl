@@ -269,6 +269,22 @@ diagspacelist = (
     TensorKit.empty_globalcaches!()
 end
 
+@testset "Diagonal norms across sectors" begin
+    V = SU2Space(0 => 2, 1 => 1)
+    # The spin-1 entry has weight three. The norm is representable even
+    # when squaring the entries directly would overflow or underflow.
+    for a in (1.0, 1.0e200, 1.0e-200)
+        t = DiagonalTensorMap([a, 0.0, a], V)
+        @test @constinferred(norm(t)) ≈ 2 * a
+        @test norm(t, 1) ≈ 4 * a
+        @test norm(t, Inf) == a
+    end
+
+    t = DiagonalTensorMap([3.0, 4.0], U1Space(0 => 1, 1 => 1))
+    @test norm(t) ≈ 5
+    @test_throws ArgumentError norm(t, 0)
+end
+
 @testset "DiagonalTensor temporaries with $(nameof(typeof(allocator)))" for allocator in
     (TensorOperations.DefaultAllocator(), TensorOperations.ManualAllocator(), TensorOperations.BufferAllocator())
     for V in diagspacelist, T in (Float64, ComplexF64)
