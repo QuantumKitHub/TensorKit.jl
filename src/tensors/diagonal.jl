@@ -396,7 +396,32 @@ function LinearAlgebra.norm(t::DiagonalTensorMap, p::Real = 2)
     InnerProductStyle(t) === EuclideanInnerProduct() || throw_invalid_innerproduct(:norm)
     init = float(zero(real(scalartype(t))))
     p == Inf && return maximum(abs, t.data; init)
-    return _norm(blocks(t), p, init)
+    p > 0 || throw(ArgumentError("Norm with non-positive p is not defined for `AbstractTensorMap`"))
+
+    if FusionStyle(sectortype(t)) isa UniqueFusion
+        return norm(t.data, p)
+    end
+
+    return _weighted_diagonal_norm(t, p, init)
+end
+
+function _weighted_diagonal_norm(t::DiagonalTensorMap, p, init)
+    result = init
+    offset = 0
+    for c in blocksectors(t)
+        n = dim(t.domain, c)
+        entries = view(t.data, (offset + 1):(offset + n))
+        if p == 2
+            # Avoid squaring very large or small sector norms.
+            block_norm = norm(entries)
+            isnan(block_norm) && return block_norm
+            result = hypot(result, sqrt(oftype(init, dim(c))) * block_norm)
+        else
+            result += oftype(init, dim(c) * norm(entries, p)^p)
+        end
+        offset += n
+    end
+    return p == 2 ? result : result^inv(oftype(init, p))
 end
 
 # matrix functions
