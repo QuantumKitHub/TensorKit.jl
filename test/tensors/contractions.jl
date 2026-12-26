@@ -222,3 +222,41 @@ end
         end
     end
 end
+
+@testset "Contraction coefficients" begin
+    V = U1Space(-1 => 1, 0 => 2, 1 => 1)
+    W = V ⊗ V
+    p = ((1, 2), (3, 4))
+    for T in (Float64, ComplexF64)
+        A, B = randn(T, W ← W), randn(T, W ← W)
+        P = A' * B
+        for q in (p, ((1, 3), (2, 4)))
+            D = permute(P, q)
+            C = similar(D)
+            for (α, β, scale) in (
+                    (TensorKit.One(), TensorKit.Zero(), 1),
+                    (TensorKit.One(), TensorKit.One(), 2),
+                    (T(0.25), TensorKit.Zero(), 0.25),
+                )
+                iszero(β) && fill!(C.data, T(NaN))
+                TensorOperations.tensorcontract!(C, A', p, false, B, p, false, q, α, β)
+                @test C ≈ scale * D
+            end
+        end
+    end
+end
+
+@testset "Scaled contraction clears sectors missing from the product" begin
+    V = Z2Space(0 => 1, 1 => 2)
+    p = ((1,), (2,))
+    # The missing sector can precede or follow the sector with a contribution.
+    for T in (Float64, ComplexF64), i in (0, 1)
+        W = Z2Space(i => 1)
+        A = randn(T, V ← W)
+        B = randn(T, W ← V)
+        C = TensorMap(fill(T(NaN), dim(V ← V)), V ← V)
+        TensorOperations.tensorcontract!(C, A, p, false, B, p, false, p, T(2), TensorKit.Zero())
+        @test iszero(block(C, Z2Irrep(1 - i)))
+        @test C ≈ 2 * (A * B)
+    end
+end

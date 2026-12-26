@@ -347,6 +347,12 @@ _blasscalar(α::Number) = α
     _blasscalar(::Zero) = false
 end
 
+# Missing sectors contribute only β * C. Use a strong zero to discard any NaNs.
+function _scale_missing_block!(C, β)
+    isone(β) && return C
+    return rmul!(C, iszero(β) ? false : β)
+end
+
 # TensorMap multiplication
 function LinearAlgebra.mul!(
         tC::AbstractTensorMap, tA::AbstractTensorMap, tB::AbstractTensorMap, α = true, β = false
@@ -377,15 +383,11 @@ function LinearAlgebra.mul!(
                 elseif cB < cC
                     nextB = iterate(iterB, stateB)
                 else
-                    if β != one(β)
-                        rmul!(C, β)
-                    end
+                    _scale_missing_block!(C, β)
                     nextC = iterate(iterC, stateC)
                 end
             else
-                if β != one(β)
-                    rmul!(C, β)
-                end
+                _scale_missing_block!(C, β)
                 nextC = iterate(iterC, stateC)
             end
         end

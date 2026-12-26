@@ -118,6 +118,17 @@ end
     return nothing
 end
 
+# Share contraction planning across assignment, accumulation and scaling.
+_contract_scalars(C, A, B, α, β) = (α, β)
+function _contract_scalars(
+        C::AbstractTensorMap{T}, A::AbstractTensorMap{T}, B::AbstractTensorMap{T}, α, β
+    ) where {T <: BlasFloat}
+    isconcretetype(T) || return α, β
+    α′ = α isa Union{One, Zero} ? convert(T, α) : α
+    β′ = β isa Union{One, Zero} ? convert(T, β) : β
+    return α′, β′
+end
+
 function TO.tensorcontract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
@@ -131,6 +142,7 @@ function TO.tensorcontract!(
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
+    α, β = _contract_scalars(C, A, B, α, β)
     if conjA && conjB
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
@@ -407,6 +419,26 @@ function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
         (notwistA, (twists..., map(Returns(false), pB[2])...))
 end
 
+function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
+    TC = scalartype(C)
+    Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
+    mul!(Cnew, A, B)
+    # Keep zero and one out of the permutation closure.
+    if TC <: BlasFloat
+        α isa BlasFloat && iszero(α) && (α = Zero())
+        α isa BlasFloat && isone(α) && (α = One())
+        β isa BlasFloat && isone(β) && (β = One())
+    end
+    # Overwriting C must discard NaNs even when α != 1.
+    if TC <: BlasFloat && β isa BlasFloat && iszero(β)
+        TO.tensoradd!(C, Cnew, pAB, false, α, Zero(), backend, allocator)
+    else
+        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+    end
+    TO.tensorfree!(Cnew, allocator)
+    return C
+end
+
 function blas_contract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple,
@@ -451,13 +483,15 @@ function blas_contract!(
     copyC = !TO.isblasdestination(C, ipAB)
 
     if copyC
-        Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
-        mul!(Cnew, Anew, Bnew)
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-        TO.tensorfree!(Cnew, allocator)
+        _mul_permuted!(C, Anew, Bnew, ipAB, pAB, α, β, backend, allocator)
     else
         Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
+        unit_update = TC <: BlasFloat && α === one(TC) && (β === zero(TC) || β === one(TC))
+        if unit_update
+            mul!(Cnew, Anew, Bnew, true, isone(β))
+        else
+            mul!(Cnew, Anew, Bnew, α, β)
+        end
     end
 
     copyA && TO.tensorfree!(Anew, allocator)
