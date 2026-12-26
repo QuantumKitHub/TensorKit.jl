@@ -48,6 +48,10 @@ diagspacelist = (
             @test b1 == b2
             @test eltype(bs) === Pair{typeof(c), typeof(b1)}
             @test typeof(b1) === TensorKit.blocktype(t)
+            for c in blocksectors(t)
+                @test TensorKit.hasblock(bs, c)
+                @test @constinferred(bs[c]) == block(t, c)
+            end
             # basic linear algebra
             @test isa(@constinferred(norm(t)), real(T))
             @test norm(t)^2 ≈ dot(t, t)

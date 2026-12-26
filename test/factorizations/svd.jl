@@ -303,7 +303,7 @@ for V in spacelist
                     @test td * Vᴴ6' ≈ U6 * S6
                     @test isisometric(U6)
                     @test isisometric(Vᴴ6; side = :right)
-                    @test norm(td - U6 * S6 * Vᴴ6) ≈ ϵ6 atol = eps(real(T))^(4 / 5)
+                    @test norm(td - U6 * S6 * Vᴴ6) ≈ ϵ6 atol = eps(real(T))^(4 / 5) * norm(td)
                     if mode == :down
                         @test space(S6, 1) ≾ space(Sr, 1)
                     else
