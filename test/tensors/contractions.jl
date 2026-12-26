@@ -245,3 +245,18 @@ end
         end
     end
 end
+
+@testset "Scaled contraction clears sectors missing from the product" begin
+    V = Z2Space(0 => 1, 1 => 2)
+    p = ((1,), (2,))
+    # The missing sector can precede or follow the sector with a contribution.
+    for T in (Float64, ComplexF64), i in (0, 1)
+        W = Z2Space(i => 1)
+        A = randn(T, V ← W)
+        B = randn(T, W ← V)
+        C = TensorMap(fill(T(NaN), dim(V ← V)), V ← V)
+        TensorOperations.tensorcontract!(C, A, p, false, B, p, false, p, T(2), TensorKit.Zero())
+        @test iszero(block(C, Z2Irrep(1 - i)))
+        @test C ≈ 2 * (A * B)
+    end
+end
