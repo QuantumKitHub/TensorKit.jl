@@ -135,21 +135,19 @@ SortedSectorUnion(sectors::Tuple) = SortedSectorUnion{eltype(first(sectors)), ty
 Base.IteratorSize(::Type{<:SortedSectorUnion}) = Base.SizeUnknown()
 Base.eltype(::Type{<:SortedSectorUnion{I}}) where {I} = I
 
-@inline Base.iterate(u::SortedSectorUnion) = _iterate_union(u, map(iterate, u.sectors))
-@inline Base.iterate(u::SortedSectorUnion, nexts) = _iterate_union(u, nexts)
-@inline function _iterate_union(u::SortedSectorUnion, nexts::Tuple)
+@inline Base.iterate(u::SortedSectorUnion) = iterate(u, map(iterate, u.sectors))
+@inline function Base.iterate(u::SortedSectorUnion, nexts::Tuple)
     c = _minhead(nexts)
     isnothing(c) && return nothing
     # advance every collection whose next element is `c`
     nexts′ = map(u.sectors, nexts) do cs, next
-        @inline
         return (!isnothing(next) && isequal(first(next), c)) ? iterate(cs, last(next)) : next
     end
     return c, nexts′
 end
 # the smallest next element of the collections, or `nothing` if they are all exhausted
-@inline _minhead(::Tuple{}) = nothing
-@inline function _minhead(nexts::Tuple)
+_minhead(::Tuple{}) = nothing
+function _minhead(nexts::Tuple)
     a = _minhead(Base.tail(nexts))
     next = first(nexts)
     isnothing(next) && return a
