@@ -37,9 +37,9 @@ function Mooncake.rrule!!(
     # primal call
     C_cache = copy(C)
     AB = if _needs_tangent(α)
-        AB = TO.tensorcontract(A, pA, false, B, pB, false, pAB, One(), backend, allocator)
-        add!(C, AB, α, β)
-        AB
+        tmp = TO.tensorcontract(A, pA, false, B, pB, false, pAB, One(), backend, allocator)
+        add!(C, tmp, α, β)
+        tmp
     else
         TensorKit.blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
         nothing
@@ -130,9 +130,9 @@ function Mooncake.rrule!!(
     # primal call
     C_cache = copy(C)
     At = if _needs_tangent(α)
-        At = TO.tensortrace(A, p, q, false, One(), backend)
-        add!(C, At, α, β)
-        At
+        tmp = TO.tensortrace(A, p, q, false, One(), backend)
+        add!(C, tmp, α, β)
+        tmp
     else
         TensorKit.trace_permute!(C, A, p, q, α, β, backend)
         nothing
@@ -205,8 +205,8 @@ function Mooncake.rrule!!(::CoDual{typeof(TensorKit.scalar)}, t_dt::CoDual{<:Abs
         # TODO: should we throw an error in this case?
         first(first(Bs)), zero(scalartype(t))
     else
-        c, b = Bs[only(inds)]
-        c, only(b)
+        sector, b = Bs[only(inds)]
+        sector, only(b)
     end
     function scalar_pullback(Δval)
         block(dt, c) .+= Δval

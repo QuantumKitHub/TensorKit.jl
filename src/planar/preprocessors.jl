@@ -35,7 +35,7 @@ function _extract_tensormap_objects(ex)
     pre = Expr(
         :block, [Expr(:(=), tensordict[a], a) for a in existingtensors if !(a isa Symbol)]...
     )
-    pre2 = Expr(:block)
+    checks = Expr(:block)
     ex = TO.replacetensorobjects(ex) do obj, leftind, rightind
         _is_adj = _is_adjoint(obj)
         if _is_adj
@@ -56,7 +56,7 @@ function _extract_tensormap_objects(ex)
                 (numout($newobj) == $nl && numin($newobj) == $nr) ||
                     throw(IndexError($errorstr))
             end
-            push!(pre2.args, checksize)
+            push!(checks.args, checksize)
         end
         return _is_adj ? _add_adjoint(newobj) : newobj
     end
@@ -68,7 +68,7 @@ function _extract_tensormap_objects(ex)
         :macrocall, Symbol("@notensor"), LineNumberNode(@__LINE__, Symbol(@__FILE__)), pre
     )
     pre2 = Expr(
-        :macrocall, Symbol("@notensor"), LineNumberNode(@__LINE__, Symbol(@__FILE__)), pre2
+        :macrocall, Symbol("@notensor"), LineNumberNode(@__LINE__, Symbol(@__FILE__)), checks
     )
     post = Expr(
         :macrocall, Symbol("@notensor"), LineNumberNode(@__LINE__, Symbol(@__FILE__)), post
@@ -93,26 +93,27 @@ _is_adjoint(ex) = isexpr(ex, TO.prime)
 _remove_adjoint(ex) = _is_adjoint(ex) ? ex.args[1] : ex
 _add_adjoint(ex) = Expr(TO.prime, ex)
 
+function _has_nonbraiding_tensor(expr)
+    if TO.istensor(expr)
+        return _remove_adjoint(TO.decomposetensor(expr)[1]) != :τ
+    elseif TO.istensorexpr(expr)
+        return any(_has_nonbraiding_tensor, expr.args)
+    else
+        return false
+    end
+end
+function _nonbraiding_tensors(tensor_ex)
+    if TO.istensor(tensor_ex)
+        return [TO.decomposetensor(tensor_ex)[1]]
+    elseif TO.istensorexpr(tensor_ex)
+        return collect(Iterators.flatmap(_nonbraiding_tensors, filter(_has_nonbraiding_tensor, tensor_ex.args)))
+    end
+end
+
 # used by `@planar`: identify braiding tensors (corresponding to name τ) and discover their
 # spaces from the rest of the expression. Construct the explicit BraidingTensor objects and
 # insert them in the expression.
 function _construct_braidingtensors(ex)
-    function filter_f(expr)
-        if TO.istensor(expr)
-            return _remove_adjoint(TO.decomposetensor(expr)[1]) != :τ
-        elseif TO.istensorexpr(expr)
-            return any(filter_f, expr.args)
-        else
-            return false
-        end
-    end
-    function extract_tensors(tensor_ex)
-        if TO.istensor(tensor_ex)
-            return [TO.decomposetensor(tensor_ex)[1]]
-        elseif TO.istensorexpr(tensor_ex)
-            return collect(Iterators.flatmap(extract_tensors, filter(filter_f, tensor_ex.args)))
-        end
-    end
     # get storagetype
     ex isa Expr || return ex
     if ex.head == :macrocall && ex.args[1] == Symbol("@notensor")
@@ -136,7 +137,7 @@ function _construct_braidingtensors(ex)
             end
         end
         # if this is a definition, the lhs tensor is NOT yet defined
-        no_τ_ex = reduce(vcat, Iterators.flatmap(extract_tensors, filter(filter_f, rhs.args)); init = Symbol[])
+        no_τ_ex = reduce(vcat, Iterators.flatmap(_nonbraiding_tensors, filter(_has_nonbraiding_tensor, rhs.args)); init = Symbol[])
         newrhs, success = _construct_braidingtensors!(rhs, preargs, indexmap, no_τ_ex)
         success ||
             throw(ArgumentError("cannot determine the spaces of all braiding tensors in $ex"))
@@ -148,7 +149,7 @@ function _construct_braidingtensors(ex)
     elseif TO.istensorexpr(ex)
         preargs = Vector{Any}()
         indexmap = Dict{Any, Any}()
-        no_τ_ex = reduce(vcat, Iterators.flatmap(extract_tensors, filter(filter_f, ex.args)); init = Symbol[])
+        no_τ_ex = reduce(vcat, Iterators.flatmap(_nonbraiding_tensors, filter(_has_nonbraiding_tensor, ex.args)); init = Symbol[])
         newex, success = _construct_braidingtensors!(ex, preargs, indexmap, no_τ_ex)
         success ||
             throw(ArgumentError("cannot determine the spaces of all braiding tensors in $ex"))
@@ -441,11 +442,11 @@ function _check_planarity(ex)
     elseif TO.isassignment(ex) || TO.isdefinition(ex)
         lhs, rhs = TO.getlhs(ex), TO.getrhs(ex)
         if TO.istensorexpr(rhs)
-            if TO.istensorexpr(lhs)
+            indlhs = if TO.istensorexpr(lhs)
                 @assert TO.istensor(lhs)
-                indlhs = only(get_possible_planar_indices(lhs)) # should have only one element
+                only(get_possible_planar_indices(lhs)) # should have only one element
             else
-                indlhs = Any[]
+                Any[]
             end
             indsrhs = get_possible_planar_indices(rhs)
             isempty(indsrhs) && not_planar_err(rhs)
