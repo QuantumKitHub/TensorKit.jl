@@ -113,7 +113,7 @@ iterator. `f` decides what a missing block means, and builds the blocks it needs
 The loop is behind a function barrier on the block iterators: for a `TensorMap`, it only depends
 on the type of its blocks, and not on its spaces or number of indices.
 """
-@noinline function foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+function foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
     for c in SortedSectorUnion(map(keys, iters))
         f(c, map(iter -> gettoken(iter, c), iters))
     end
