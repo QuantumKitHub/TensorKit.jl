@@ -18,9 +18,14 @@ diagspacelist = (
     V = SU2Space(0 => 2, 1 => 1)
     x = DiagonalTensorMap(ComplexF32[1, 2im, 3], V)
     y = DiagonalTensorMap(Float64[1, 2, 3], V)
-    # The spin-1 sector contributes three times its diagonal inner product.
-    @test @constinferred(dot(x, y)) ≈ (1 - 4im) + 3 * 9
-    @test_throws SpaceMismatch dot(x, DiagonalTensorMap(y.data, SU2Space(0 => 3)))
+
+    spin0 = dot(x.data[1:2], y.data[1:2])
+    spin1 = dot(x.data[3], y.data[3])
+    @test @constinferred(dot(x, y)) ≈ spin0 + 3 * spin1
+
+    # The same number of entries can belong to different sectors.
+    z = DiagonalTensorMap(y.data, SU2Space(0 => 3))
+    @test_throws SpaceMismatch dot(x, z)
 end
 
 @testset "DiagonalTensor with domain $V" for V in diagspacelist

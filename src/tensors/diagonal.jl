@@ -287,19 +287,25 @@ end
 function VectorInterface.inner(tx::DiagonalTensorMap, ty::DiagonalTensorMap)
     space(tx) == space(ty) || throw(SpaceMismatch(lazy"$(space(tx)) ≠ $(space(ty))"))
     InnerProductStyle(tx) === EuclideanInnerProduct() || throw_invalid_innerproduct(:inner)
-    FusionStyle(sectortype(tx)) isa UniqueFusion && return inner(tx.data, ty.data)
 
-    # Walk the ranges of diagonalblockstructure once for both tensors.
-    s = zero(VectorInterface.promote_inner(tx, ty))
+    if FusionStyle(sectortype(tx)) isa UniqueFusion
+        # All quantum dimensions are one.
+        return inner(tx.data, ty.data)
+    end
+
+    # Equal spaces give both diagonals the same contiguous range in each sector.
+    result = zero(VectorInterface.promote_inner(tx, ty))
     offset = 0
     for c in blocksectors(tx)
-        d = dim(tx.domain, c)
-        r = (offset + 1):(offset + d)
-        s += oftype(s, dim(c)) * inner(view(tx.data, r), view(ty.data, r))
-        offset += d
+        n = dim(tx.domain, c)
+        indices = (offset + 1):(offset + n)
+        weight = oftype(result, dim(c))
+        result += weight * inner(view(tx.data, indices), view(ty.data, indices))
+        offset += n
     end
-    return s
+    return result
 end
+
 function VectorInterface.zerovector(d::DiagonalTensorMap, ::Type{S}) where {S <: Number}
     return DiagonalTensorMap(zerovector(d.data, S), d.domain)
 end
