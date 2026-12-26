@@ -377,19 +377,19 @@ function LinearAlgebra.mul!(
                     mul!(C, A, B, α, β)
                     nextA = iterate(iterA, stateA)
                     nextB = iterate(iterB, stateB)
+                    nextC = iterate(iterC, stateC)
                 elseif cA < cC
                     nextA = iterate(iterA, stateA)
-                    continue
                 elseif cB < cC
                     nextB = iterate(iterB, stateB)
-                    continue
                 else
                     _scale_missing_block!(C, β)
+                    nextC = iterate(iterC, stateC)
                 end
             else
                 _scale_missing_block!(C, β)
+                nextC = iterate(iterC, stateC)
             end
-            nextC = iterate(iterC, stateC)
         end
     end
     return tC
