@@ -1,7 +1,7 @@
 using Test
 using TensorKit
 using TensorKit: Dictionaries, hasblock
-using LinearAlgebra: mul!
+using LinearAlgebra: mul!, dot
 
 @testset "Block lookup" begin
     V = U1Space(0 => 2, 1 => 3)
@@ -100,4 +100,44 @@ end
         @test only(tokens) == (true, c)
     end
     @test seen == collect(blocksectors(t))
+end
+
+@testset "Block loops over tensors and block iterators" begin
+    V = U1Space(0 => 2, 1 => 1, -1 => 3)
+    t1, t2 = randn(V ← V), randn(V ← V)
+    # tensors, their block iterators, or a mix give the same loop
+    for args in ((t1, t2), (blocks(t1), blocks(t2)), (t1, blocks(t2)))
+        seen = Pair{U1Irrep, Float64}[]
+        TensorKit.foreachblock(args...) do c, (b1, b2)
+            push!(seen, c => sum(b1 .* b2))
+            return nothing
+        end
+        @test seen == [c => sum(block(t1, c) .* block(t2, c)) for c in blocksectors(t1)]
+        @test TensorKit.mapreduceblock((c, (b1, b2)) -> dim(c) * dot(b1, b2), +, 0.0, args...) ≈ dot(t1, t2)
+        @test TensorKit.allblocks((c, (b1, b2)) -> size(b1) == size(b2), args...)
+    end
+    # a sector that only one of the tensors has
+    t3 = randn(U1Space(0 => 2) ← U1Space(0 => 2))
+    @test_throws KeyError TensorKit.foreachblock((c, bs) -> nothing, t1, t3)
+    sectors = U1Irrep[]
+    TensorKit.foreachsector(t3, t1) do c, ((found3, _), (found1, _))
+        found1 && push!(sectors, c)
+        @test found3 == (c == U1Irrep(0))
+        return nothing
+    end
+    @test sectors == collect(blocksectors(t1))
+end
+
+@testset "Empty blocks of a given size" begin
+    V = U1Space(0 => 2, 1 => 1)
+    t = randn(V ← V)
+    for (iter, sz) in ((blocks(t), (3, 0)), (blocks(t), (0, 2)), (blocks(t'), (0, 4)))
+        b = TensorKit._emptyblock(iter, sz)
+        @test size(b) == sz
+        @test b isa eltype(iter).parameters[2]
+    end
+    @test_throws ArgumentError TensorKit._emptyblock(blocks(t), (1, 1))
+    d = DiagonalTensorMap(randn(reduceddim(V)), V)
+    @test size(TensorKit._emptyblock(blocks(d), (0, 0))) == (0, 0)
+    @test_throws ArgumentError TensorKit._emptyblock(blocks(d), (2, 0))
 end

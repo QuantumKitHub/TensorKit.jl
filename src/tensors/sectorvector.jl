@@ -89,7 +89,9 @@ function Dictionaries.gettokenvalue(iter::SectorVectorBlocks, token)
     r = gettokenvalue(iter.structure, token)
     return view(parent(iter.t), r)
 end
-_emptyblock(iter::SectorVectorBlocks, c::Sector) = view(parent(iter.t), 1:0)
+# the blocks are vectors: any size with a zero dimension gives a vector of length zero
+_emptyblock(iter::SectorVectorBlocks, sz::Dims) = (_checkemptysize(sz); view(parent(iter.t), 1:0))
+blockiterator(v::SectorVector) = blocks(v)
 
 # VectorInterface and LinearAlgebra interface
 # ----------------------------------------------
@@ -120,15 +122,12 @@ function VectorInterface.inner(v1::SectorVector, v2::SectorVector)
     if FusionStyle(I) isa UniqueFusion # all quantum dimensions are one
         return inner(parent(v1), parent(v2))
     else
-        T = VectorInterface.promote_inner(v1, v2)
-        s = zero(T)
-        for c in blocksectors(v1)
-            b1 = block(v1, c)
-            b2 = block(v2, c)
-            s += convert(T, dim(c)) * inner(b1, b2)
+        # capture the initial value rather than its type, see `inner` of tensors
+        init = zero(VectorInterface.promote_inner(v1, v2))
+        return mapreduceblock(+, init, v1, v2) do c, (b1, b2)
+            return oftype(init, dim(c)) * inner(b1, b2)
         end
     end
-    return s
 end
 
 LinearAlgebra.dot(v1::SectorVector, v2::SectorVector) = inner(v1, v2)

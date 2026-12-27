@@ -110,7 +110,7 @@ end
     )
     Δtrace = dret.val
     if !isa(A, Const)
-        TK.foreachblock(blocks(A.dval)) do _, (b,)
+        TK.foreachblock(A.dval) do _, (b,)
             TensorKit.diagview(b) .+= Δtrace
             return nothing
         end

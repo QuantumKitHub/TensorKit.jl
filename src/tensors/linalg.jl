@@ -65,7 +65,7 @@ end
 function one!(t::AbstractTensorMap)
     domain(t) == codomain(t) ||
         throw(SectorMismatch("no identity if domain and codomain are different"))
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         one!(b)
         return nothing
     end
@@ -111,7 +111,7 @@ See also [`unitary`](@ref) when `InnerProductStyle(cod) === EuclideanInnerProduc
 function isomorphism!(t::AbstractTensorMap)
     domain(t) ≅ codomain(t) ||
         throw(SpaceMismatch(lazy"domain and codomain are not isomorphic: $(space(t))"))
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         one!(b)
         return nothing
     end
@@ -161,7 +161,7 @@ function isometry!(t::AbstractTensorMap)
         throw_invalid_innerproduct(:isometry)
     domain(t) ≾ codomain(t) ||
         throw(SpaceMismatch(lazy"domain and codomain are not isometrically embeddable: $(space(t))"))
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         one!(b)
         return nothing
     end
@@ -199,7 +199,7 @@ function LinearAlgebra.diagm(codom::VectorSpace, dom::VectorSpace, v::SectorDict
     )
 end
 function LinearAlgebra.isdiag(t::AbstractTensorMap)
-    return allblocks((_, (b,)) -> LinearAlgebra.isdiag(b), blocks(t))
+    return allblocks((_, (b,)) -> LinearAlgebra.isdiag(b), t)
 end
 
 # In-place methods
@@ -208,7 +208,7 @@ end
 # Copy, adjoint and fill:
 function Base.copy!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap)
     space(tdst) == space(tsrc) || throw(SpaceMismatch("$(space(tdst)) ≠ $(space(tsrc))"))
-    foreachblock(blocks(tdst), blocks(tsrc)) do _, (bdst, bsrc)
+    foreachblock(tdst, tsrc) do _, (bdst, bsrc)
         copy!(bdst, bsrc)
         return nothing
     end
@@ -220,7 +220,7 @@ function Base.copy!(tdst::TensorMap, tsrc::TensorMap)
     return tdst
 end
 function Base.fill!(t::AbstractTensorMap, value::Number)
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         fill!(b, value)
         return nothing
     end
@@ -235,7 +235,7 @@ function LinearAlgebra.adjoint!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap
         throw_invalid_innerproduct(:adjoint!)
     space(tdst) == adjoint(space(tsrc)) ||
         throw(SpaceMismatch("$(space(tdst)) ≠ adjoint($(space(tsrc)))"))
-    foreachblock(blocks(tdst), blocks(tsrc)) do _, (bdst, bsrc)
+    foreachblock(tdst, tsrc) do _, (bdst, bsrc)
         adjoint!(StridedView(bdst), StridedView(bsrc))
         return nothing
     end
@@ -341,7 +341,7 @@ function LinearAlgebra.tr(t::AbstractTensorMap)
     domain(t) == codomain(t) ||
         throw(SpaceMismatch("Trace of a tensor only exist when domain == codomain"))
     s = zero(scalartype(t)) * zero(dimscalartype(sectortype(t)))
-    return mapreduceblock((c, (b,)) -> dim(c) * tr(b), +, s, blocks(t))
+    return mapreduceblock((c, (b,)) -> dim(c) * tr(b), +, s, t)
 end
 
 # LinearAlgebra's BLAS wrappers do not accept `VectorInterface.One`/`Zero` before
@@ -391,7 +391,7 @@ function Base.inv(t::AbstractTensorMap)
         throw(SpaceMismatch("codomain $cod and domain $dom are not isomorphic: no inverse"))
     T = float(scalartype(t))
     tinv = similar(t, T, dom ← cod)
-    foreachblock(blocks(t), blocks(tinv)) do _, (b, binv)
+    foreachblock(t, tinv) do _, (b, binv)
         ldiv!(lu(b), one!(binv))
         return nothing
     end
@@ -401,7 +401,7 @@ function LinearAlgebra.pinv(t::AbstractTensorMap; kwargs...)
     T = float(scalartype(t))
     tpinv = similar(t, T, domain(t) ← codomain(t))
     # TODO: fix so that `rtol` used total tensor norm instead of per block
-    foreachblock(blocks(t), blocks(tpinv)) do _, (b, bpinv)
+    foreachblock(t, tpinv) do _, (b, bpinv)
         copy!(bpinv, pinv(b; kwargs...))
         return nothing
     end
@@ -469,7 +469,7 @@ for f in (:cos, :sin, :tan, :cot, :cosh, :sinh, :tanh, :coth, :atan, :acot, :asi
             throw(SpaceMismatch("`$($sf)` of a tensor only exist when domain == codomain"))
         T = float(scalartype(t))
         tf = similar(t, T)
-        foreachblock(blocks(t), blocks(tf)) do _, (b, bf)
+        foreachblock(t, tf) do _, (b, bf)
             fb = MatrixAlgebraKit.$f(b)
             copy!(bf, T <: Real ? real(fb) : fb)
             return nothing
@@ -485,7 +485,7 @@ for f in (:sqrt, :log, :asin, :acos, :acosh, :atanh, :acoth)
             throw(SpaceMismatch("`$($sf)` of a tensor only exist when domain == codomain"))
         T = complex(float(scalartype(t)))
         tf = similar(t, T)
-        foreachblock(blocks(t), blocks(tf)) do _, (b, bf)
+        foreachblock(t, tf) do _, (b, bf)
             copy!(bf, $f(b))
             return nothing
         end

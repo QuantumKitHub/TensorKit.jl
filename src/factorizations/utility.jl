@@ -9,8 +9,9 @@ function copy_oftype(t::AbstractTensorMap, T::Type{<:Number})
 end
 
 function _reverse!(t::AbstractTensorMap; dims = :)
-    for (c, b) in blocks(t)
+    foreachblock(t) do _, (b,)
         reverse!(b; dims)
+        return nothing
     end
     return t
 end

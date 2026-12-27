@@ -418,8 +418,9 @@ for randf in (:rand, :randn, :randexp, :randisometry)
         end
 
         function $randfun!(rng::Random.AbstractRNG, t::AbstractTensorMap)
-            for (_, b) in blocks(t)
+            foreachblock(t) do _, (b,)
                 $randfun!(rng, b)
+                return nothing
             end
             return t
         end
@@ -503,7 +504,7 @@ function Dictionaries.gettokenvalue(iter::DenseBlocks, token)
     return reshape(view(iter.t, r), sz)
 end
 
-_emptyblock(iter::DenseBlocks, c::Sector) = reshape(view(iter.t, 1:0), (0, 0))
+_emptyblock(iter::DenseBlocks, sz::Dims{2}) = (_checkemptysize(sz); reshape(view(iter.t, 1:0), sz))
 
 function Base.summary(io::IO, b::DenseBlocks)
     print(io, length(b), " ", keytype(b.structure), " blocks in ")

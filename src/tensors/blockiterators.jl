@@ -6,11 +6,16 @@ Supertype of the iterators returned by [`blocks`](@ref), over `sector => block` 
 Next to iteration, the blocks can be looked up by sector, with the token interface of
 Dictionaries.jl: `gettoken(iter, c)` returns whether there is a block for `c`, together with a token
 from which `gettokenvalue(iter, token)` retrieves that block without looking up `c` again.
-Subtypes implement `iterate`, `length`, `eltype`, `gettoken` and `gettokenvalue`; `iter[c]` and
-`hasblock(iter, c)` then follow.
+Subtypes implement `iterate`, `length`, `eltype`, `keys` (the sorted sectors), `gettoken` and
+`gettokenvalue`, and should not specialize `getindex`: `iter[c]` and `hasblock(iter, c)` follow
+from `gettoken` and `gettokenvalue`, which are what the block loops ([`foreachsector`](@ref),
+[`foreachblock`](@ref), ...) use. An iterator that can provide empty blocks also implements
+[`_emptyblock(iter, sz)`](@ref _emptyblock).
 
-Unlike [`block(t, c)`](@ref), which returns an empty block of the right size, `iter[c]` throws a
-`KeyError` if there is no block for `c`.
+An iterator only holds the blocks that exist, and no reference to the spaces of the tensor, such
+that code that loops over the blocks does not depend on those spaces or the number of indices.
+Unlike [`block(t, c)`](@ref), which returns an empty block of the right size, `iter[c]` therefore
+throws a `KeyError` if there is no block for `c`.
 """
 abstract type AbstractBlockIterator end
 
@@ -102,31 +107,42 @@ Dictionaries.iteratetoken(iter::AdjointBlockIterator, state...) = Dictionaries.i
 Dictionaries.gettoken(iter::AdjointBlockIterator, c::Sector) = gettoken(iter.parent, c)
 Dictionaries.gettokenvalue(iter::AdjointBlockIterator, token) = adjoint(gettokenvalue(iter.parent, token))
 
-# The block of `c`, or an empty `0 × 0` block of the same type if there is none, with
-# `_emptyblock(iter, c)` implemented by each block iterator. Factorizations use these as outputs
-# that are not computed.
-function _block_or_empty(iter::AbstractBlockIterator, c::Sector)
-    found, token = gettoken(iter, c)
-    return found ? gettokenvalue(iter, token) : _emptyblock(iter, c)
-end
-# the same, from the result `(found, token)` of looking up `c`
-_block_or_empty(iter::AbstractBlockIterator, (found, token)::Tuple{Bool, Any}, c::Sector) =
-    found ? gettokenvalue(iter, token) : _emptyblock(iter, c)
-_emptyblock(iter::BlockIterator{<:AbstractTensorMap}, c::Sector) = reshape(block(iter.t, c), (0, 0))
-_emptyblock(iter::AdjointBlockIterator, c::Sector) = adjoint(_emptyblock(iter.parent, c))
+"""
+    _emptyblock(iter, sz)
+
+An empty block of size `sz`, of the same type as the blocks of the block iterator `iter`. A block
+that a tensor lacks always has a zero dimension, so that this is a view of no elements of the
+storage of `iter`, and only needs the size, not the tensor or its spaces. Factorizations use a
+`0 × 0` block for an output that is not computed.
+"""
+function _emptyblock end
+_emptyblock(iter::AdjointBlockIterator, sz::Dims{2}) = adjoint(_emptyblock(iter.parent, reverse(sz)))
+_checkemptysize(sz::Dims) =
+    prod(sz) == 0 || throw(ArgumentError(lazy"an empty block cannot have size $sz"))
 
 """
-    foreachsector(f, iters::AbstractBlockIterator...)
+    blockiterator(x)
 
-Call `f(c, tokens)` for every sector `c` in which at least one of the block iterators `iters`
-has a block, where `tokens` holds `gettoken(iter, c)`, i.e. a pair `(found, token)`, for each
+The block iterator of `x`: [`blocks(x)`](@ref blocks) for a tensor, and `x` itself for a block
+iterator. The block loops ([`foreachsector`](@ref), [`foreachblock`](@ref),
+[`mapreduceblock`](@ref), [`allblocks`](@ref)) accept both, and apply this first.
+"""
+blockiterator(t::AbstractTensorMap) = blocks(t)
+blockiterator(iter::AbstractBlockIterator) = iter
+
+"""
+    foreachsector(f, xs...)
+
+Call `f(c, tokens)` for every sector `c` in which at least one of the tensors or block iterators
+`xs` has a block, where `tokens` holds `gettoken(iter, c)`, i.e. a pair `(found, token)`, for each
 iterator. `f` decides what a missing block means, and builds the blocks it needs with
 `gettokenvalue(iter, token)`.
 
 The loop is behind a function barrier on the block iterators: for a `TensorMap`, it only depends
 on the type of its blocks, and not on its spaces or number of indices.
 """
-@noinline function foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+foreachsector(f, xs::Vararg{Any, N}) where {N} = _foreachsector(f, map(blockiterator, xs)...)
+@noinline function _foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
     for c in SortedSectorUnion(map(keys, iters))
         f(c, map(iter -> gettoken(iter, c), iters))
     end
@@ -176,15 +192,17 @@ Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = blocksectors(iter.t)
 Base.keys(iter::AdjointBlockIterator) = keys(iter.parent)
 
 """
-    foreachblock(f, iters::AbstractBlockIterator...)
+    foreachblock(f, xs...)
 
-Call `f(c, blocks)` for every sector `c` in which the block iterators `iters` have a block, with
-`blocks` the tuple of their blocks for `c`. This is [`foreachsector`](@ref) for iterators over
-the blocks of tensors with the same block sectors: it throws a `KeyError` if one of them has no
-block for a sector of another.
+Call `f(c, blocks)` for every sector `c` in which the tensors or block iterators `xs` have a block,
+with `blocks` the tuple of their blocks for `c`. This is [`foreachsector`](@ref) for tensors with
+the same block sectors: it throws a `KeyError` if one of them has no block for a sector of another.
+Use [`foreachsector`](@ref) to decide what a missing block means instead, e.g. with
+[`_emptyblock`](@ref).
 """
-function foreachblock(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
-    foreachsector(iters...) do c, tokens
+foreachblock(f, xs::Vararg{Any, N}) where {N} = _foreachblock(f, map(blockiterator, xs)...)
+function _foreachblock(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+    _foreachsector(iters...) do c, tokens
         f(c, _gettokenvalues(c, iters, tokens))
         return nothing
     end
@@ -192,12 +210,14 @@ function foreachblock(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
 end
 
 """
-    mapreduceblock(f, op, init, iters::AbstractBlockIterator...)
+    mapreduceblock(f, op, init, xs...)
 
-Reduce `f(c, blocks)` over the sectors `c` of the block iterators `iters` with `op`, starting
-from `init`, with `blocks` as in [`foreachblock`](@ref).
+Reduce `f(c, blocks)` over the sectors `c` of the tensors or block iterators `xs` with `op`,
+starting from `init`, with `blocks` as in [`foreachblock`](@ref).
 """
-@noinline function mapreduceblock(f, op, init, iters::Vararg{AbstractBlockIterator, N}) where {N}
+mapreduceblock(f, op, init, xs::Vararg{Any, N}) where {N} =
+    _mapreduceblock(f, op, init, map(blockiterator, xs)...)
+@noinline function _mapreduceblock(f, op, init, iters::Vararg{AbstractBlockIterator, N}) where {N}
     acc = init
     for c in SortedSectorUnion(map(keys, iters))
         acc = op(acc, f(c, map(iter -> iter[c], iters)))
@@ -206,12 +226,13 @@ from `init`, with `blocks` as in [`foreachblock`](@ref).
 end
 
 """
-    allblocks(f, iters::AbstractBlockIterator...)
+    allblocks(f, xs...)
 
-Whether `f(c, blocks)` holds for all sectors `c` of the block iterators `iters`, with `blocks` as
-in [`foreachblock`](@ref), stopping at the first sector for which it does not.
+Whether `f(c, blocks)` holds for all sectors `c` of the tensors or block iterators `xs`, with
+`blocks` as in [`foreachblock`](@ref), stopping at the first sector for which it does not.
 """
-@noinline function allblocks(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
+allblocks(f, xs::Vararg{Any, N}) where {N} = _allblocks(f, map(blockiterator, xs)...)
+@noinline function _allblocks(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
     for c in SortedSectorUnion(map(keys, iters))
         f(c, map(iter -> iter[c], iters)) || return false
     end

@@ -8,7 +8,7 @@ function VectorInterface.zerovector(t::AbstractTensorMap, ::Type{S}) where {S <:
     return zerovector!(similar(t, S))
 end
 function VectorInterface.zerovector!(t::AbstractTensorMap)
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         zerovector!(b)
         return nothing
     end
@@ -27,7 +27,7 @@ function VectorInterface.scale(t::AbstractTensorMap, α::Number)
     return scale!(zerovector(t, T), t, α)
 end
 function VectorInterface.scale!(t::AbstractTensorMap, α::Number)
-    foreachblock(blocks(t)) do _, (b,)
+    foreachblock(t) do _, (b,)
         scale!(b, α)
         return nothing
     end
@@ -44,7 +44,7 @@ function VectorInterface.scale!!(t::AbstractTensorMap, α::Number)
 end
 function VectorInterface.scale!(ty::AbstractTensorMap, tx::AbstractTensorMap, α::Number)
     space(ty) == space(tx) || throw(SpaceMismatch(lazy"$(space(ty)) ≠ $(space(tx))"))
-    foreachblock(blocks(ty), blocks(tx)) do _, (by, bx)
+    foreachblock(ty, tx) do _, (by, bx)
         scale!(by, bx, α)
         return nothing
     end
@@ -88,7 +88,7 @@ function VectorInterface.add!(
         ty::AbstractTensorMap, tx::AbstractTensorMap, α::Number, β::Number
     )
     space(ty) == space(tx) || throw(SpaceMismatch(lazy"$(space(ty)) ≠ $(space(tx))"))
-    foreachblock(blocks(ty), blocks(tx)) do _, (by, bx)
+    foreachblock(ty, tx) do _, (by, bx)
         add!(by, bx, α, β)
         return nothing
     end
@@ -121,7 +121,7 @@ function VectorInterface.inner(tx::AbstractTensorMap, ty::AbstractTensorMap)
     # capture the initial value rather than its type: a captured type is stored as a `DataType`,
     # which loses inference of the result on older Julia versions
     init = zero(VectorInterface.promote_inner(tx, ty))
-    return mapreduceblock(+, init, blocks(tx), blocks(ty)) do c, (bx, by)
+    return mapreduceblock(+, init, tx, ty) do c, (bx, by)
         return oftype(init, dim(c)) * inner(bx, by)
     end
 end
@@ -133,7 +133,7 @@ function VectorInterface.inner(tx::TensorMap, ty::TensorMap)
     else
         init = zero(VectorInterface.promote_inner(tx, ty))
         # the matrix structure (reshape) does not matter, but does lead to a slower path in inner
-        return mapreduceblock(+, init, blocks(tx), blocks(ty)) do c, (bx, by)
+        return mapreduceblock(+, init, tx, ty) do c, (bx, by)
             return oftype(init, dim(c)) * inner(parent(bx), parent(by))
         end
     end

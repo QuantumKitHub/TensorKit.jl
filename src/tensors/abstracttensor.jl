@@ -656,15 +656,12 @@ end
 #----------------------------
 function Base.:(==)(t1::AbstractTensorMap, t2::AbstractTensorMap)
     (codomain(t1) == codomain(t2) && domain(t1) == domain(t2)) || return false
-    return allblocks((_, (b1, b2)) -> b1 == b2, blocks(t1), blocks(t2))
+    return allblocks((_, (b1, b2)) -> b1 == b2, t1, t2)
 end
 function Base.hash(t::AbstractTensorMap, h::UInt)
     h = hash(codomain(t), h)
     h = hash(domain(t), h)
-    for (c, b) in blocks(t)
-        h = hash(c, hash(b, h))
-    end
-    return h
+    return mapreduceblock((c, (b,)) -> (c, b), (h, (c, b)) -> hash(c, hash(b, h)), h, t)
 end
 
 function Base.isapprox(
@@ -697,7 +694,7 @@ function Base.real(t::AbstractTensorMap)
         return t
     else
         tr = similar(t, real(scalartype(t)))
-        foreachblock(blocks(t), blocks(tr)) do _, (b, br)
+        foreachblock(t, tr) do _, (b, br)
             br .= real.(b)
             return nothing
         end
@@ -709,7 +706,7 @@ function Base.imag(t::AbstractTensorMap)
         return zerovector(t)
     else
         ti = similar(t, real(scalartype(t)))
-        foreachblock(blocks(t), blocks(ti)) do _, (b, bi)
+        foreachblock(t, ti) do _, (b, bi)
             bi .= imag.(b)
             return nothing
         end

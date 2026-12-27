@@ -21,7 +21,7 @@ function ChainRulesCore.rrule(::Type{TensorMap{T}}, data::DenseVector, V::Tensor
     P = ProjectTo(data)
     function TensorMap_pullback(Δt_)
         Δt = copy(unthunk(Δt_))
-        foreachblock(blocks(Δt)) do c, (b,)
+        foreachblock(Δt) do c, (b,)
             scale!(b, dim(c))
             return nothing
         end
@@ -37,7 +37,7 @@ function ChainRulesCore.rrule(::Type{<:DiagonalTensorMap}, data::DenseVector, ar
     function DiagonalTensorMap_pullback(Δt_)
         # unclear if we're allowed to modify/take ownership of the input
         Δt = copy(unthunk(Δt_))
-        foreachblock(blocks(Δt)) do c, (b,)
+        foreachblock(Δt) do c, (b,)
             scale!(b, dim(c))
             return nothing
         end
@@ -51,7 +51,7 @@ function ChainRulesCore.rrule(::Type{DiagonalTensorMap}, t::AbstractTensorMap)
     d = DiagonalTensorMap(t)
     function DiagonalTensorMap_pullback(Δd_)
         Δt = similar(t) # no projector needed
-        foreachblock(blocks(Δt), blocks(unthunk(Δd_))) do _, (b, bd)
+        foreachblock(Δt, unthunk(Δd_)) do _, (b, bd)
             copy!(b, Diagonal(bd))
             return nothing
         end
@@ -72,7 +72,7 @@ function ChainRulesCore.rrule(::typeof(Base.getproperty), t::TensorMap, prop::Sy
         function getdata_pullback(Δdata)
             # unclear if we're allowed to modify/take ownership of the input
             t′ = typeof(t)(copy(unthunk(Δdata)), t.space)
-            foreachblock(blocks(t′)) do c, (b,)
+            foreachblock(t′) do c, (b,)
                 scale!(b, inv(dim(c)))
                 return nothing
             end
@@ -91,7 +91,7 @@ function ChainRulesCore.rrule(::typeof(Base.getproperty), t::DiagonalTensorMap, 
         function getdata_pullback(Δdata)
             # unclear if we're allowed to modify/take ownership of the input
             t′ = typeof(t)(copy(unthunk(Δdata)), t.domain)
-            foreachblock(blocks(t′)) do c, (b,)
+            foreachblock(t′) do c, (b,)
                 scale!(b, inv(dim(c)))
                 return nothing
             end

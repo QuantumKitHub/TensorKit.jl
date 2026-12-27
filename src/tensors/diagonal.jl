@@ -73,7 +73,7 @@ function DiagonalTensorMap(t::AbstractTensorMap{T, S, 1, 1}) where {T, S}
         throw(SpaceMismatch("DiagonalTensorMap requires equal domain and codomain"))
     A = storagetype(t)
     d = DiagonalTensorMap{T, S, A}(undef, space(t, 1))
-    foreachblock(blocks(d), blocks(t)) do _, (b, bt)
+    foreachblock(d, t) do _, (b, bt)
         # TODO: rewrite in terms of `diagview` from MatrixAlgebraKit.jl
         copy!(b.diag, view(bt, LinearAlgebra.diagind(bt)))
         return nothing
@@ -112,7 +112,7 @@ Base.copy(d::DiagonalTensorMap) = typeof(d)(copy(d.data), d.domain)
 
 function Base.copy!(t::AbstractTensorMap, d::DiagonalTensorMap)
     space(t) == space(d) || throw(SpaceMismatch())
-    foreachblock(blocks(d), blocks(t)) do _, (b, bt)
+    foreachblock(d, t) do _, (b, bt)
         copy!(bt, b)
         return nothing
     end
@@ -153,19 +153,9 @@ end
 #-------------------------------------------------
 function block(d::DiagonalTensorMap, s::Sector)
     sectortype(d) == typeof(s) || throw(SectorMismatch())
-    offset = 0
-    dom = domain(d)[1]
-    for c in blocksectors(d)
-        if c < s
-            offset += dim(dom, c)
-        elseif c == s
-            r = offset .+ (1:dim(dom, c))
-            return Diagonal(view(d.data, r))
-        else # s not in sectors(t)
-            break
-        end
-    end
-    return Diagonal(view(d.data, 1:0))
+    iter = blocks(d)
+    found, token = gettoken(iter, s)
+    return found ? gettokenvalue(iter, token) : _emptyblock(iter, (0, 0))
 end
 
 blocks(t::DiagonalTensorMap) = BlockIterator(t, diagonalblockstructure(space(t)))
@@ -190,7 +180,11 @@ function Dictionaries.gettokenvalue(iter::DiagonalBlocks, token)
     r = gettokenvalue(iter.structure, token)
     return Diagonal(view(iter.t.data, r))
 end
-_emptyblock(iter::DiagonalBlocks, c::Sector) = Diagonal(view(iter.t.data, 1:0))
+# a diagonal block is square, so that an empty one is `0 × 0`
+function _emptyblock(iter::DiagonalBlocks, sz::Dims{2})
+    sz == (0, 0) || throw(ArgumentError(lazy"an empty diagonal block has size (0, 0), not $sz"))
+    return Diagonal(view(iter.t.data, 1:0))
+end
 
 # Indexing and getting and setting the data at the subblock level
 #-----------------------------------------------------------------

@@ -139,7 +139,7 @@ end
 function _required_block(f!, iter, (found, token), c::Sector)
     found && return gettokenvalue(iter, token)
     isempty(keys(iter)) || _missing_output_error(f!, c)
-    return _emptyblock(iter, c)
+    return _emptyblock(iter, (0, 0))
 end
 @noinline _missing_output_error(f!, c::Sector) =
     throw(SpaceMismatch(lazy"output of `$f!` has no block for sector $c, in which the input has a block"))

@@ -21,7 +21,7 @@ end
 
 # project the blocks of `x` onto those of `y`, which has the same blocks
 function _project_blocks!(y::AbstractTensorMap, x::AbstractTensorMap)
-    foreachblock(blocks(y), blocks(x)) do _, (by, bx)
+    foreachblock(y, x) do _, (by, bx)
         by .= ProjectTo(by)(bx)
         return nothing
     end
