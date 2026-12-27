@@ -7,7 +7,7 @@ pullback_dβ(β, ΔC, C) = _needs_tangent(β) ? TK._pullback_dβ(β, ΔC, C) : N
 
 # add the blocks of `Δtdst` to those of `Δtsrc`, which has the same blocks but another space
 function _add_blocks!(Δtsrc::AbstractTensorMap, Δtdst::AbstractTensorMap)
-    TK.foreachblock(blocks(Δtsrc), blocks(Δtdst)) do _, (bsrc, bdst)
+    TK.foreachblock(Δtsrc, Δtdst) do _, (bsrc, bdst)
         add!(bsrc, bdst)
         return nothing
     end

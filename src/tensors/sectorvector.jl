@@ -89,7 +89,9 @@ function Dictionaries.gettokenvalue(iter::SectorVectorBlocks, token)
     r = gettokenvalue(iter.structure, token)
     return view(parent(iter.t), r)
 end
-_emptyblock(iter::SectorVectorBlocks, c::Sector) = view(parent(iter.t), 1:0)
+# the blocks are vectors: any size with a zero dimension gives a vector of length zero
+_emptyblock(iter::SectorVectorBlocks, sz::Dims) = (_checkemptysize(sz); view(parent(iter.t), 1:0))
+blockiterator(v::SectorVector) = blocks(v)
 
 # VectorInterface and LinearAlgebra interface
 # ----------------------------------------------

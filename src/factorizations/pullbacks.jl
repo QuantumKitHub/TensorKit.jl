@@ -27,7 +27,7 @@ _argblock(x, (found, token)::Tuple{Bool, Any}, c::Sector) = x
 function _argblock(iter::AbstractBlockIterator, (found, token)::Tuple{Bool, Any}, c::Sector)
     found && return gettokenvalue(iter, token)
     isempty(keys(iter)) || _missing_argument_error(c)
-    return _emptyblock(iter, c)
+    return _emptyblock(iter, (0, 0))
 end
 _argblock(x, c::Sector) = _argblock(x, _argtoken(x, c), c)
 # the blocks of a tuple of arguments
