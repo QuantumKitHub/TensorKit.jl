@@ -118,9 +118,11 @@ end
 function VectorInterface.inner(tx::AbstractTensorMap, ty::AbstractTensorMap)
     space(tx) == space(ty) || throw(SpaceMismatch(lazy"$(space(tx)) ≠ $(space(ty))"))
     InnerProductStyle(tx) === EuclideanInnerProduct() || throw_invalid_innerproduct(:inner)
-    T = VectorInterface.promote_inner(tx, ty)
-    return mapreduceblock(+, zero(T), blocks(tx), blocks(ty)) do c, (bx, by)
-        return convert(T, dim(c)) * inner(bx, by)
+    # capture the initial value rather than its type: a captured type is stored as a `DataType`,
+    # which loses inference of the result on older Julia versions
+    init = zero(VectorInterface.promote_inner(tx, ty))
+    return mapreduceblock(+, init, blocks(tx), blocks(ty)) do c, (bx, by)
+        return oftype(init, dim(c)) * inner(bx, by)
     end
 end
 function VectorInterface.inner(tx::TensorMap, ty::TensorMap)
@@ -129,11 +131,12 @@ function VectorInterface.inner(tx::TensorMap, ty::TensorMap)
     if FusionStyle(sectortype(tx)) isa UniqueFusion # all quantum dimensions are one
         return inner(tx.data, ty.data)
     else
-        T = VectorInterface.promote_inner(tx, ty)
+        init = zero(VectorInterface.promote_inner(tx, ty))
         # the matrix structure (reshape) does not matter, but does lead to a slower path in inner
-        return mapreduceblock(+, zero(T), blocks(tx), blocks(ty)) do c, (bx, by)
-            return convert(T, dim(c)) * inner(parent(bx), parent(by))
+        return mapreduceblock(+, init, blocks(tx), blocks(ty)) do c, (bx, by)
+            return oftype(init, dim(c)) * inner(parent(bx), parent(by))
         end
     end
 end
-# TODO: do we need a fast path for `AdjointTensorMap` instances?
+# blockwise, `inner(x', y') = tr(x * y') = inner(y, x)`
+VectorInterface.inner(tx::AdjointTensorMap, ty::AdjointTensorMap) = inner(parent(ty), parent(tx))

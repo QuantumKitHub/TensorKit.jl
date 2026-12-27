@@ -228,3 +228,34 @@ for V in spacelist
     end
     TensorKit.empty_globalcaches!()
 end
+
+@timedtestset "Sectors in which only some of the tensors have a block" begin
+    W = U1Space(0 => 2)
+    V = U1Space(0 => 2, 1 => 1)
+    X = U1Space(0 => 1, 1 => 2)
+    c0, c1 = U1Irrep(0), U1Irrep(1)
+    # `V` and `X` share sector 1, which `W` lacks, so that `A \ B : V ← X` has a block for it,
+    # which is zero
+    A = randn(W ← V)
+    B = randn(W ← X)
+    C = @constinferred A \ B
+    @test space(C) == (V ← X)
+    @test iszero(block(C, c1))
+    @test A * C ≈ B
+    C′ = @constinferred B' / A'
+    @test space(C′) == (X ← V)
+    @test iszero(block(C′, c1))
+    @test C′ ≈ C'
+
+    # only the second input has a block for sector 1, which then starts at the first slice
+    t1 = randn(V ← U1Space(0 => 1))
+    t2 = randn(V ← X)
+    t = @constinferred catdomain(t1, t2)
+    @test space(t) == (V ← U1Space(0 => 2, 1 => 2))
+    @test block(t, c0) == hcat(block(t1, c0), block(t2, c0))
+    @test block(t, c1) == block(t2, c1)
+    t = @constinferred catcodomain(t1', t2')
+    @test space(t) == (U1Space(0 => 2, 1 => 2) ← V)
+    @test block(t, c0) == vcat(block(t1', c0), block(t2', c0))
+    @test block(t, c1) == block(t2', c1)
+end
