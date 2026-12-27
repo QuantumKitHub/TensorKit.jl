@@ -127,7 +127,7 @@ The loop is behind a function barrier on the block iterators: for a `TensorMap`,
 on the type of its blocks, and not on its spaces or number of indices.
 """
 @noinline function foreachsector(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
-    for c in SortedSectorUnion(map(keys, iters))
+    for c in _sectorunion(map(keys, iters))
         f(c, map(iter -> gettoken(iter, c), iters))
     end
     return nothing
@@ -170,6 +170,12 @@ end
     return (isnothing(a) || isless(b, a)) ? b : a
 end
 
+# the sorted union of the sorted collections of sectors in `sectors`: a single collection is
+# iterated directly, which avoids the state of `SortedSectorUnion`, whose elements may be
+# `nothing`, and on which Enzyme otherwise reports a runtime activity error
+_sectorunion(sectors::Tuple{Any}) = only(sectors)
+_sectorunion(sectors::Tuple) = SortedSectorUnion(sectors)
+
 # the sectors of a block iterator, sorted, without building its blocks
 Base.keys(iter::AbstractBlockIterator) = (c for (c, _) in iter)
 Base.keys(iter::BlockIterator{<:AbstractTensorMap}) = blocksectors(iter.t)
@@ -199,7 +205,7 @@ from `init`, with `blocks` as in [`foreachblock`](@ref).
 """
 @noinline function mapreduceblock(f, op, init, iters::Vararg{AbstractBlockIterator, N}) where {N}
     acc = init
-    for c in SortedSectorUnion(map(keys, iters))
+    for c in _sectorunion(map(keys, iters))
         acc = op(acc, f(c, map(iter -> iter[c], iters)))
     end
     return acc
@@ -212,7 +218,7 @@ Whether `f(c, blocks)` holds for all sectors `c` of the block iterators `iters`,
 in [`foreachblock`](@ref), stopping at the first sector for which it does not.
 """
 @noinline function allblocks(f, iters::Vararg{AbstractBlockIterator, N}) where {N}
-    for c in SortedSectorUnion(map(keys, iters))
+    for c in _sectorunion(map(keys, iters))
         f(c, map(iter -> iter[c], iters)) || return false
     end
     return true
