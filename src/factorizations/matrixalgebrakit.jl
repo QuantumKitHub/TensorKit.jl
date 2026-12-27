@@ -85,7 +85,7 @@ function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple) where {Fn}
             _missing_blocks!(f!, c, Fblocks, Ftokens)
             return nothing
         end
-        Fbs = map((iter, tok) -> _block_or_empty(iter, tok, c), Fblocks, Ftokens)
+        Fbs = map((iter, tok) -> _required_block(f!, iter, tok, c), Fblocks, Ftokens)
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
             Fbs′ = f!(gettokenvalue(tblocks, ttoken), Fbs, alg)
             # deal with the case where the output is not in-place
@@ -97,7 +97,26 @@ function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple) where {Fn}
     end
     return nothing
 end
+# a single output with a block in every sector of `t`, such as the eigenvalues or a projection:
+# loop over the blocks of `t` and look up the output block by sector
 function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+    _factorize_blocks_of_input!(f!, alg, tblocks, Nblocks)
+    return nothing
+end
+@noinline function _factorize_blocks_of_input!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+    for (c, b) in tblocks
+        Nblock = _required_block(f!, Nblocks, gettoken(Nblocks, c), c)
+        @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
+            Nblock′ = f!(b, Nblock, alg)
+            # deal with the case where the output is not the same as the input
+            Nblock === Nblock′ || copy!(Nblock, Nblock′)
+        end
+    end
+    return nothing
+end
+# the null space `N` has no block in a sector where `t` has full rank, and the full space as block
+# in a sector where `t` has no block
+function _factorize_null_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
     foreachsector(tblocks, Nblocks) do c, ((tfound, ttoken), (Nfound, Ntoken))
         Nfound || return nothing
         Nblock = gettokenvalue(Nblocks, Ntoken)
@@ -107,7 +126,6 @@ function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
         end
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
             Nblock′ = f!(gettokenvalue(tblocks, ttoken), Nblock, alg)
-            # deal with the case where the output is not the same as the input
             Nblock === Nblock′ || copy!(Nblock, Nblock′)
         end
         return nothing
@@ -115,10 +133,22 @@ function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
     return nothing
 end
 
+# the block of an output `iter` with lookup result `(found, token)` in a sector `c` of `t`, which
+# the output must have, unless it has no blocks at all: an empty output, such as `Q` when only
+# `R` of a QR decomposition is needed, gets `0 × 0` blocks, which MatrixAlgebraKit does not compute
+function _required_block(f!, iter, (found, token), c::Sector)
+    found && return gettokenvalue(iter, token)
+    isempty(keys(iter)) || _missing_output_error(f!, c)
+    return _emptyblock(iter, c)
+end
+@noinline _missing_output_error(f!, c::Sector) =
+    throw(SpaceMismatch(lazy"output of `$f!` has no block for sector $c, in which the input has a block"))
+
 # the blocks of `t` and the corresponding blocks of the outputs, collected in a vector per tensor,
 # for the batched factorizations
-@noinline function _collect_blocks(tblocks, Fblocks...)
-    return [b for (_, b) in tblocks], map(iter -> [_block_or_empty(iter, c) for (c, _) in tblocks], Fblocks)...
+@noinline function _collect_blocks(f!, tblocks, Fblocks...)
+    return [b for (_, b) in tblocks],
+        map(iter -> [_required_block(f!, iter, gettoken(iter, c), c) for (c, _) in tblocks], Fblocks)...
 end
 
 for f! in (
@@ -141,7 +171,7 @@ for (f!, bf!) in ((:svd_compact!, :batched_svd_compact!), (:svd_full!, :batched_
             # no `return` inside `@timeit_debug`: it lowers to `try/finally`, and multiple
             # returns through the `finally` make inference add a spurious `Nothing`
             if MAK.supports_ragged_batch(MAK.$f!, alg, driver, storagetype(t))
-                As, Us, Ss, Vᴴs = _collect_blocks(blocks(t), map(blocks, F)...)
+                As, Us, Ss, Vᴴs = _collect_blocks($f!, blocks(t), map(blocks, F)...)
                 isempty(As) ||
                     @timeit_debug GLOBAL_TIMER "batched: MatrixAlgebraKit" MAK.$bf!(As, (Us, Ss, Vᴴs), alg)
                 _missing_blocks!($f!, blocks(t), map(blocks, F))
@@ -154,16 +184,32 @@ for (f!, bf!) in ((:svd_compact!, :batched_svd_compact!), (:svd_full!, :batched_
 end
 
 # Handle these separately because single output instead of tuple
-for f! in (
-        :qr_null!, :lq_null!, :eig_vals!, :eigh_vals!,
-        :project_hermitian!, :project_antihermitian!, :project_isometric!,
-        :exponential!,
-    )
+for f! in (:qr_null!, :lq_null!)
     @eval function MAK.$f!(t::AbstractTensorMap, N, alg::AbstractAlgorithm)
-        $(f! in (:eig_vals!, :eigh_vals!, :project_hermitian!, :project_antihermitian!, :exponential!) && :(LinearAlgebra.checksquare(t)))
+        @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_null_blocks!($f!, alg, blocks(t), blocks(N))
+        return N
+    end
+end
+for f! in (:eig_vals!, :eigh_vals!)
+    @eval function MAK.$f!(t::AbstractTensorMap, N, alg::AbstractAlgorithm)
+        LinearAlgebra.checksquare(t)
         @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks!($f!, alg, blocks(t), blocks(N))
         return N
     end
+end
+# these map a tensor to a tensor in the same space
+for f! in (:project_hermitian!, :project_antihermitian!, :project_isometric!, :exponential!)
+    @eval function MAK.$f!(t::AbstractTensorMap, N, alg::AbstractAlgorithm)
+        $(f! !== :project_isometric! && :(LinearAlgebra.checksquare(t)))
+        _check_samespace($f!, t, N)
+        @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks!($f!, alg, blocks(t), blocks(N))
+        return N
+    end
+end
+function _check_samespace(f!, t, N)
+    space(N) == space(t) ||
+        throw(SpaceMismatch(lazy"output of `$f!` has space $(space(N)) instead of the space $(space(t)) of the input"))
+    return nothing
 end
 
 # Handle these separately because single output instead of tuple AND batching is supported
@@ -172,7 +218,7 @@ for (f!, bf!) in ((:svd_vals!, :batched_svd_vals!),)
         @timeit_debug GLOBAL_TIMER $(string(f!)) begin
             driver = get(alg.kwargs, :driver, MAK.DefaultDriver())
             if MAK.supports_ragged_batch(MAK.$f!, alg, driver, storagetype(t))
-                As, Ss = _collect_blocks(blocks(t), blocks(S))
+                As, Ss = _collect_blocks($f!, blocks(t), blocks(S))
                 isempty(As) ||
                     @timeit_debug GLOBAL_TIMER "batched: MatrixAlgebraKit" MAK.$bf!(As, Ss, alg)
             else
@@ -186,6 +232,7 @@ end
 # Exponential with Tuple
 function MAK.exponential!((τ, t)::Tuple{E, T}, N, alg::AbstractAlgorithm) where {E <: Number, T <: AbstractTensorMap}
     LinearAlgebra.checksquare(t)
+    _check_samespace(exponential!, t, N)
     expτ! = (tblock, Nblock, alg) -> exponential!((τ, tblock), Nblock, alg)
     @timeit_debug GLOBAL_TIMER "exponential!" _factorize_blocks!(expτ!, alg, blocks(t), blocks(N))
     return N

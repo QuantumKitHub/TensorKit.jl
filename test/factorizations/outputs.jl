@@ -1,0 +1,38 @@
+using Test, TestExtras
+using TensorKit
+using MatrixAlgebraKit: project_hermitian!, project_antihermitian!, project_isometric!, exponential!
+
+@timedtestset "Outputs without a block that the input has" begin
+    V = U1Space(0 => 2, 1 => 1)
+    W = U1Space(0 => 2)
+    A = randn(ComplexF64, V ← V)
+    B = randn(ComplexF64, W ← W)
+    s = TensorKit.SectorVector{Float64}(undef, W)
+    sc = TensorKit.SectorVector{ComplexF64}(undef, W)
+
+    @test_throws SpaceMismatch project_hermitian!(copy(A), copy(B))
+    @test_throws SpaceMismatch project_antihermitian!(copy(A), copy(B))
+    @test_throws SpaceMismatch project_isometric!(copy(A), copy(B))
+    @test_throws SpaceMismatch exponential!(copy(A), copy(B))
+    @test_throws SpaceMismatch exponential!((0.5, copy(A)), copy(B))
+    @test_throws SpaceMismatch svd_vals!(copy(A), s)
+    @test_throws SpaceMismatch eigh_vals!(A + A', s)
+    @test_throws SpaceMismatch eig_vals!(copy(A), sc)
+    @test_throws SpaceMismatch qr_compact!(copy(A), (randn(ComplexF64, V ← W), randn(ComplexF64, W ← V)))
+    @test_throws SpaceMismatch svd_compact!(copy(A), (randn(ComplexF64, V ← W), DiagonalTensorMap{Float64}(undef, W), randn(ComplexF64, W ← V)))
+
+    # a null space can be empty: `A` has full rank in every sector
+    N = qr_null(A)
+    @test dim(domain(N)) == 0
+    @test isempty(blocksectors(N))
+    Nᴴ = lq_null(A)
+    @test dim(codomain(Nᴴ)) == 0
+end
+
+@timedtestset "Outputs without any blocks are not computed" begin
+    V = U1Space(0 => 2, 1 => 1)
+    t = randn(ComplexF64, V ← V)
+    V0 = zerospace(V)
+    Q, R = qr_compact!(copy(t), (similar(t, V ← V0), similar(t, V ← V)))
+    @test R ≈ qr_compact(t)[2]
+end
