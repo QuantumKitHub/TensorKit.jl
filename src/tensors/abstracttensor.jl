@@ -377,12 +377,7 @@ corresponding matrix blocks.
 
 See also [`block`](@ref), [`blocksectors`](@ref), [`blockdim`](@ref) and [`hasblock`](@ref).
 """
-function blocks(t::AbstractTensorMap)
-    iter = Base.Iterators.map(blocksectors(t)) do c
-        return c => block(t, c)
-    end
-    return iter
-end
+blocks(t::AbstractTensorMap) = BlockIterator(t, blocksectors(t))
 
 @doc """
     block(t::AbstractTensorMap, c::Sector)

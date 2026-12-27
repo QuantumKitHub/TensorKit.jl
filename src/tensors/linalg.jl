@@ -355,39 +355,22 @@ function LinearAlgebra.mul!(
         throw(SpaceMismatch(lazy"$(space(tC)) ≠ $(space(tA)) * $(space(tB))"))
     α, β = _blasscalar(α), _blasscalar(β)
 
+    # `foreachsector` is a function barrier on the block iterators, which do not depend on the
+    # number of indices, such that tensors of different ranks share the compiled block loop
+    iterC, iterA, iterB = blocks(tC), blocks(tA), blocks(tB)
     @timeit_debug GLOBAL_TIMER "dense: matmul" begin
-        iterC = blocks(tC)
-        iterA = blocks(tA)
-        iterB = blocks(tB)
-        nextA = iterate(iterA)
-        nextB = iterate(iterB)
-        nextC = iterate(iterC)
-        while !isnothing(nextC)
-            (cC, C), stateC = nextC
-            if !isnothing(nextA) && !isnothing(nextB)
-                (cA, A), stateA = nextA
-                (cB, B), stateB = nextB
-                if cA == cC && cB == cC
-                    mul!(C, A, B, α, β)
-                    nextA = iterate(iterA, stateA)
-                    nextB = iterate(iterB, stateB)
-                    nextC = iterate(iterC, stateC)
-                elseif cA < cC
-                    nextA = iterate(iterA, stateA)
-                elseif cB < cC
-                    nextB = iterate(iterB, stateB)
-                else
-                    if β != one(β)
-                        rmul!(C, β)
-                    end
-                    nextC = iterate(iterC, stateC)
-                end
-            else
-                if β != one(β)
-                    rmul!(C, β)
-                end
-                nextC = iterate(iterC, stateC)
+        foreachsector(iterC, iterA, iterB) do c, ((hasC, tokenC), (hasA, tokenA), (hasB, tokenB))
+            hasC || return nothing
+            C = gettokenvalue(iterC, tokenC)
+            if hasA && hasB
+                mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
+            elseif iszero(β)
+                # Overwrite even if C contains NaNs.
+                zerovector!(C)
+            elseif !isone(β)
+                scale!(C, β)
             end
+            return nothing
         end
     end
     return tC

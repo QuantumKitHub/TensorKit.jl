@@ -463,35 +463,50 @@ end
 
 # Getting and setting the data at the block level
 #-------------------------------------------------
-block(t::TensorMap, c::Sector) = blocks(t)[c]
+function block(t::TensorMap, c::Sector)
+    sectortype(t) === typeof(c) || throw(SectorMismatch())
+    sz, r = get(blockstructure(t), c) do
+        # A missing sector can still have a nonzero dimension on one side.
+        dims = (blockdim(codomain(t), c), blockdim(domain(t), c))
+        return dims, 1:0
+    end
+    return reshape(view(t.data, r), sz)
+end
 
-blocks(t::TensorMap) = BlockIterator(t, blockstructure(space(t)))
+blocks(t::TensorMap) = BlockIterator(t.data, blockstructure(t))
 
 function blocktype(::Type{TensorMap{T, S, N₁, N₂, A}}) where {T, S, N₁, N₂, A <: Vector{T}}
     return Base.ReshapedArray{T, 2, SubArray{T, 1, A, Tuple{UnitRange{Int}}, true}, Tuple{}}
 end
 
-function Base.iterate(iter::BlockIterator{<:TensorMap}, state...)
+# Each sector maps to the size and range of its block in the data vector.
+const DenseBlocks = BlockIterator{<:DenseVector, <:Dictionary}
+function Base.eltype(::Type{<:BlockIterator{A, S}}) where {A <: DenseVector, S}
+    V = Base.promote_op(view, A, UnitRange{Int})
+    return Pair{keytype(S), Base.promote_op(reshape, V, Tuple{Int, Int})}
+end
+
+function Base.iterate(iter::DenseBlocks, state...)
     next = iterate(pairs(iter.structure), state...)
     isnothing(next) && return next
     (c, (sz, r)), newstate = next
-    return c => reshape(view(iter.t.data, r), sz), newstate
+    return c => reshape(view(iter.t, r), sz), newstate
 end
 
-function Base.getindex(iter::BlockIterator{<:TensorMap}, c::Sector)
-    sectortype(iter.t) === typeof(c) || throw(SectorMismatch())
-    found, token = gettoken(iter.structure, c)
-    if found
-        (d₁, d₂), r = gettokenvalue(iter.structure, token)
-        return reshape(view(iter.t.data, r), (d₁, d₂))
-    else
-        # if c is not a key, at least one of the two dimensions will be zero:
-        # it then does not matter where exactly we construct a view in `t.data`,
-        # as it will have length zero anyway
-        d₁ = blockdim(codomain(iter.t), c)
-        d₂ = blockdim(domain(iter.t), c)
-        return reshape(view(iter.t.data, 1:(d₁ * d₂)), (d₁, d₂))
-    end
+Dictionaries.istokenizable(::DenseBlocks) = true
+Base.keys(iter::DenseBlocks) = keys(iter.structure)
+Dictionaries.tokentype(iter::DenseBlocks) = Dictionaries.tokentype(iter.structure)
+Dictionaries.gettoken(iter::DenseBlocks, c::Sector) = gettoken(iter.structure, c)
+Dictionaries.iteratetoken(iter::DenseBlocks, state...) = Dictionaries.iteratetoken(keys(iter.structure), state...)
+function Dictionaries.gettokenvalue(iter::DenseBlocks, token)
+    sz, r = gettokenvalue(iter.structure, token)
+    return reshape(view(iter.t, r), sz)
+end
+
+function Base.summary(io::IO, b::DenseBlocks)
+    print(io, length(b), " ", keytype(b.structure), " blocks in ")
+    Base.showarg(io, b.t, false)
+    return nothing
 end
 
 # Getting and setting the data at the subblock level

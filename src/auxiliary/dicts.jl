@@ -89,41 +89,40 @@ end
 Base.empty(::SortedVectorDict, ::Type{K}, ::Type{V}) where {K, V} = SortedVectorDict{K, V}()
 Base.empty!(d::SortedVectorDict) = (empty!(d.keys); empty!(d.values); return d)
 
-function Base.delete!(d::SortedVectorDict{K}, k) where {K}
+Base.keys(d::SortedVectorDict) = d.keys
+Base.values(d::SortedVectorDict) = d.values
+
+# Tokens are positions in the sorted vectors, valid until keys are inserted or deleted.
+Dictionaries.tokentype(::SortedVectorDict) = Int
+Dictionaries.iteratetoken(d::SortedVectorDict, state...) = iterate(eachindex(d.keys), state...)
+
+function Dictionaries.gettoken(d::SortedVectorDict{K}, k) where {K}
     key = convert(K, k)
-    if !isequal(k, key)
-        return d
-    end
+    isequal(k, key) || return false, 0
     i = searchsortedfirst(d.keys, key)
-    if i <= length(d) && isequal(d.keys[i], key)
+    found = i <= length(d) && isequal(@inbounds(d.keys[i]), key)
+    return found, i
+end
+
+Base.@propagate_inbounds Dictionaries.gettokenvalue(d::SortedVectorDict, i::Int) = d.values[i]
+Dictionaries.istokenassigned(d::SortedVectorDict, i::Int) = isassigned(d.values, i)
+
+Base.haskey(d::SortedVectorDict, k) = first(gettoken(d, k))
+function Base.getindex(d::SortedVectorDict, k)
+    found, i = gettoken(d, k)
+    found || throw(KeyError(k))
+    return @inbounds gettokenvalue(d, i)
+end
+
+function Base.delete!(d::SortedVectorDict, k)
+    found, i = gettoken(d, k)
+    if found
         deleteat!(d.keys, i)
         deleteat!(d.values, i)
     end
     return d
 end
 
-Base.keys(d::SortedVectorDict) = d.keys
-Base.values(d::SortedVectorDict) = d.values
-function Base.haskey(d::SortedVectorDict{K}, k) where {K}
-    key = convert(K, k)
-    if !isequal(k, key)
-        return false
-    end
-    i = searchsortedfirst(d.keys, key)
-    return (i <= length(d) && isequal(d.keys[i], key))
-end
-function Base.getindex(d::SortedVectorDict{K}, k) where {K}
-    key = convert(K, k)
-    if !isequal(k, key)
-        throw(KeyError(k))
-    end
-    i = searchsortedfirst(d.keys, key)
-    @inbounds if (i <= length(d) && isequal(d.keys[i], key))
-        return d.values[i]
-    else
-        throw(KeyError(key))
-    end
-end
 function Base.setindex!(d::SortedVectorDict{K}, v, k) where {K}
     key = convert(K, k)
     if !isequal(k, key)
@@ -139,25 +138,13 @@ function Base.setindex!(d::SortedVectorDict{K}, v, k) where {K}
     return d
 end
 
-function Base.get(d::SortedVectorDict{K}, k, default) where {K}
-    key = convert(K, k)
-    if !isequal(k, key)
-        return default
-    end
-    i = searchsortedfirst(d.keys, key)
-    @inbounds begin
-        return (i <= length(d) && isequal(d.keys[i], key)) ? d.values[i] : default
-    end
+function Base.get(d::SortedVectorDict, k, default)
+    found, i = gettoken(d, k)
+    return found ? @inbounds(gettokenvalue(d, i)) : default
 end
-function Base.get(f::Union{Function, Type}, d::SortedVectorDict{K}, k) where {K}
-    key = convert(K, k)
-    if !isequal(k, key)
-        return f()
-    end
-    i = searchsortedfirst(d.keys, key)
-    @inbounds begin
-        return (i <= length(d) && isequal(d.keys[i], key)) ? d.values[i] : f()
-    end
+function Base.get(f::Union{Function, Type}, d::SortedVectorDict, k)
+    found, i = gettoken(d, k)
+    return found ? @inbounds(gettokenvalue(d, i)) : f()
 end
 function Base.iterate(d::SortedVectorDict, i = 1)
     @inbounds if i > length(d)

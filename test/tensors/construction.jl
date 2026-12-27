@@ -44,6 +44,19 @@ for V in spacelist
                     @test eltype(bs) === Pair{typeof(c), typeof(b1)}
                     @test typeof(b1) === TensorKit.blocktype(t)
                     @test typeof(c) === sectortype(t)
+                    # lookup by sector
+                    for c in blocksectors(t)
+                        @test TensorKit.hasblock(bs, c)
+                        @test @constinferred(bs[c]) == block(t, c)
+                        @test blocks(t')[c] == block(t', c)
+                    end
+                end
+                c = findfirst(∉(blocksectors(t)), collect(blocksectors(codomain(t))))
+                if !isnothing(c)
+                    c = collect(blocksectors(codomain(t)))[c]
+                    @test !TensorKit.hasblock(bs, c)
+                    @test_throws KeyError bs[c]
+                    @test_throws KeyError blocks(t')[c]
                 end
             end
         end
