@@ -661,10 +661,7 @@ end
 function Base.hash(t::AbstractTensorMap, h::UInt)
     h = hash(codomain(t), h)
     h = hash(domain(t), h)
-    for (c, b) in blocks(t)
-        h = hash(c, hash(b, h))
-    end
-    return h
+    return mapreduceblock((c, (b,)) -> (c, b), (h, (c, b)) -> hash(c, hash(b, h)), h, t)
 end
 
 function Base.isapprox(

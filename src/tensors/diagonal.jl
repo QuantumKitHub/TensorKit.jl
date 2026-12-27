@@ -153,19 +153,9 @@ end
 #-------------------------------------------------
 function block(d::DiagonalTensorMap, s::Sector)
     sectortype(d) == typeof(s) || throw(SectorMismatch())
-    offset = 0
-    dom = domain(d)[1]
-    for c in blocksectors(d)
-        if c < s
-            offset += dim(dom, c)
-        elseif c == s
-            r = offset .+ (1:dim(dom, c))
-            return Diagonal(view(d.data, r))
-        else # s not in sectors(t)
-            break
-        end
-    end
-    return Diagonal(view(d.data, 1:0))
+    iter = blocks(d)
+    found, token = gettoken(iter, s)
+    return found ? gettokenvalue(iter, token) : _emptyblock(iter, (0, 0))
 end
 
 blocks(t::DiagonalTensorMap) = BlockIterator(t, diagonalblockstructure(space(t)))

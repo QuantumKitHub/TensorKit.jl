@@ -168,8 +168,10 @@ function insertleftunit(
         return TensorMap{scalartype(t)}(copy ? Base.copy(t.data) : t.data, W)
     else
         tdst = similar(t, W)
-        for (c, b) in blocks(t)
-            copy!(block(tdst, c), b)
+        # the block sectors do not change
+        foreachblock(tdst, t) do _, (bdst, b)
+            copy!(bdst, b)
+            return nothing
         end
         return tdst
     end
@@ -202,8 +204,10 @@ function insertrightunit(
         return TensorMap{scalartype(t)}(copy ? Base.copy(t.data) : t.data, W)
     else
         tdst = similar(t, W)
-        for (c, b) in blocks(t)
-            copy!(block(tdst, c), b)
+        # the block sectors do not change
+        foreachblock(tdst, t) do _, (bdst, b)
+            copy!(bdst, b)
+            return nothing
         end
         return tdst
     end
@@ -227,8 +231,10 @@ function removeunit(t::AbstractTensorMap, ::Val{i}; copy::Bool = false) where {i
         return TensorMap{scalartype(t)}(copy ? Base.copy(t.data) : t.data, W)
     else
         tdst = similar(t, W)
-        for (c, b) in blocks(t)
-            copy!(block(tdst, c), b)
+        # the block sectors do not change
+        foreachblock(tdst, t) do _, (bdst, b)
+            copy!(bdst, b)
+            return nothing
         end
         return tdst
     end

@@ -65,29 +65,38 @@ function truncate_space(V::DictGradedSpace{I}, inds) where {I <: Sector}
     return typeof(V)(SectorDict{I, Int}(ks, vs), false)
 end
 
+# call `f(b, bsrc, ind)` for every block `b` of `tdst`, with `bsrc` the block of `tsrc` in the same
+# sector `c` and `ind = inds[c]` the indices of `bsrc` that are kept; a sector that is truncated
+# away completely has no block in `tdst`
+function _foreach_truncated_block(f, tdst, tsrc, inds)
+    dst, src = blocks(tdst), blocks(tsrc)
+    foreachsector(dst, src) do c, ((found, token), (foundsrc, tokensrc))
+        found || return nothing
+        foundsrc || throw(KeyError(c))
+        f(gettokenvalue(dst, token), gettokenvalue(src, tokensrc), inds[c])
+        return nothing
+    end
+    return nothing
+end
+
 function truncate_domain!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap, inds)
-    for (c, b) in blocks(tdst)
-        ind = get(inds, c, nothing)
-        @assert !isnothing(ind)
-        b′ = block(tsrc, c)
-        b .= view(b′, :, ind)
+    _foreach_truncated_block(tdst, tsrc, inds) do b, bsrc, ind
+        b .= view(bsrc, :, ind)
+        return nothing
     end
     return tdst
 end
 function truncate_codomain!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap, inds)
-    for (c, b) in blocks(tdst)
-        ind = get(inds, c, nothing)
-        @assert !isnothing(ind)
-        b′ = block(tsrc, c)
-        b .= view(b′, ind, :)
+    _foreach_truncated_block(tdst, tsrc, inds) do b, bsrc, ind
+        b .= view(bsrc, ind, :)
+        return nothing
     end
     return tdst
 end
 function truncate_diagonal!(Ddst::DiagonalTensorMap, Dsrc::DiagonalTensorMap, inds)
-    for (c, b) in blocks(Ddst)
-        ind = get(inds, c, nothing)
-        @assert !isnothing(ind)
-        diagview(b) .= view(diagview(block(Dsrc, c)), ind)
+    _foreach_truncated_block(Ddst, Dsrc, inds) do b, bsrc, ind
+        diagview(b) .= view(diagview(bsrc), ind)
+        return nothing
     end
     return Ddst
 end

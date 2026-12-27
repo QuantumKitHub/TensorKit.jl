@@ -418,8 +418,9 @@ for randf in (:rand, :randn, :randexp, :randisometry)
         end
 
         function $randfun!(rng::Random.AbstractRNG, t::AbstractTensorMap)
-            for (_, b) in blocks(t)
+            foreachblock(t) do _, (b,)
                 $randfun!(rng, b)
+                return nothing
             end
             return t
         end
