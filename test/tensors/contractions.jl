@@ -248,7 +248,7 @@ end
 
             # A zero product coefficient needs no input or output permutation buffers.
             buffer = TensorOperations.BufferAllocator()
-            for β in (zero(T), one(T), T(2))
+            for β in (zero(T), -zero(T), one(T), T(2))
                 iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, C₀)
                 TensorOperations.tensorcontract!(
                     C, A', p, false, B, p, false, q, zero(T), β,
@@ -269,9 +269,13 @@ end
         W = Z2Space(i => 1)
         A = randn(T, V ← W)
         B = randn(T, W ← V)
-        C = TensorMap(fill(T(NaN), dim(V ← V)), V ← V)
-        TensorOperations.tensorcontract!(C, A, p, false, B, p, false, p, T(2), TensorKit.Zero())
-        @test iszero(block(C, Z2Irrep(1 - i)))
-        @test C ≈ 2 * (A * B)
+        D = 2 * (A * B)
+        C = similar(D)
+        for β in (TensorKit.Zero(), zero(T), -zero(T))
+            fill!(C, T(NaN))
+            TensorOperations.tensorcontract!(C, A, p, false, B, p, false, p, T(2), β)
+            @test iszero(block(C, Z2Irrep(1 - i)))
+            @test C ≈ D
+        end
     end
 end

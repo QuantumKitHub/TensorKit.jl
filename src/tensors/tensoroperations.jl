@@ -441,7 +441,7 @@ function blas_contract!(
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
     if iszero(α)
-        isone(β) || rmul!(C, β)
+        isone(β) || scale!(C, β)
         return C
     end
     TC = scalartype(C)
