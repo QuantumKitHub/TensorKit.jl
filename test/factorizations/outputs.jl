@@ -36,3 +36,17 @@ end
     Q, R = qr_compact!(copy(t), (similar(t, V ← V0), similar(t, V ← V)))
     @test R ≈ qr_compact(t)[2]
 end
+
+@timedtestset "Full factors with disjoint sectors" begin
+    V = U1Space(0 => 2, 1 => 1)
+    W = U1Space(-1 => 3)
+    A = randn(ComplexF64, V ← W)
+    @test isempty(blocksectors(A))
+
+    U, S, Vᴴ = svd_full(A)
+    @test U == id(V)
+    @test isempty(blocksectors(S))
+    @test Vᴴ == id(W)
+    @test qr_null(A) == id(V)
+    @test lq_null(A) == id(W)
+end

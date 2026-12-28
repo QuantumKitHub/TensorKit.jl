@@ -37,13 +37,10 @@ end
 # behind a function barrier on the block iterators, which for a `TensorMap` do not depend on its
 # spaces or number of indices, such that this is only compiled once per type of blocks.
 #
-# Where `t` has a block, so do the outputs, except for the null space of a block that is injective
-# (`qr_null!`) or surjective (`lq_null!`), and for outputs that are requested not to be computed by
-# passing an empty tensor, e.g. `Q` in `left_orth!` to only compute `R`. Outputs without a block are
-# then skipped, or passed as an empty `0 × 0` block for the factorizations with several outputs,
-# such that MatrixAlgebraKit checks that this is allowed. Where `t` has no block, it is `m × 0` or
-# `0 × n`, and the outputs of the full factorizations can still have a block, which
-# `_missing_block!` fills in.
+# Apart from the null spaces, every nonempty output must have a block in each input sector.
+# Passing an empty tensor, e.g. `Q` in `left_orth!` to only compute `R`, passes empty `0 × 0`
+# blocks to MatrixAlgebraKit, which checks that this is allowed. Where `t` has no block, it is
+# `m × 0` or `0 × n`, and an output may still have a block, which `_missing_block!` fills in.
 
 # the block `b` of the `k`th output, for a sector in which `t` has no block
 function _missing_block!(f!, ::Val{k}, c, b) where {k}
@@ -61,40 +58,32 @@ _missing_block!(::typeof(right_polar!), ::Val{1}, c, P) = fill!(P, zero(eltype(P
 # the null space of t m × 0 or 0 × n is the full space
 _missing_block!(::Union{typeof(qr_null!), typeof(lq_null!)}, ::Val{1}, c, N) = one!(N)
 
-# fill in the blocks of the outputs `Fblocks` (a tuple), with lookup results `Ftokens`, in a sector
-# `c` in which `t` has no block
-function _missing_blocks!(f!::Fn, c::Sector, Fblocks::Tuple, Ftokens::Tuple{Vararg{Any, N}}) where {Fn, N}
-    map(Fblocks, Ftokens, ntuple(Val, Val(N))) do iter, (found, token), k
-        found && _missing_block!(f!, k, c, gettokenvalue(iter, token))
-        return nothing
-    end
-    return nothing
-end
-function _missing_blocks!(f!::Fn, tblocks, Fblocks::Tuple) where {Fn}
-    foreachsector(tblocks, Fblocks...) do c, ((tfound, _), Ftokens...)
-        tfound || _missing_blocks!(f!, c, Fblocks, Ftokens)
+# After processing the input, each nonempty output has a block in every input sector.
+# Only outputs with more blocks can need an identity or zero fill.
+function _missing_blocks!(f!::Fn, tblocks, Fblocks::Tuple{Vararg{Any, N}}) where {Fn, N}
+    map(Fblocks, ntuple(Val, Val(N))) do iter, k
+        length(iter) > length(tblocks) || return nothing
+        for (c, b) in iter
+            hasblock(tblocks, c) || _missing_block!(f!, k, c, b)
+        end
         return nothing
     end
     return nothing
 end
 
-# apply `f!` to the blocks of `t` and of the outputs `F` (a tuple) or `N`
-function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple) where {Fn}
-    foreachsector(tblocks, Fblocks...) do c, ((tfound, ttoken), Ftokens...)
-        if !tfound
-            _missing_blocks!(f!, c, Fblocks, Ftokens)
-            return nothing
-        end
-        Fbs = map((iter, tok) -> _required_block(f!, iter, tok, c), Fblocks, Ftokens)
+# Factorize only the input blocks, then handle sectors present only in the outputs.
+@noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple) where {Fn}
+    for (c, tblock) in tblocks
+        Fbs = map(iter -> _required_block(f!, iter, c), Fblocks)
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
-            Fbs′ = f!(gettokenvalue(tblocks, ttoken), Fbs, alg)
+            Fbs′ = f!(tblock, Fbs, alg)
             # deal with the case where the output is not in-place
             for (b′, b) in zip(Fbs′, Fbs)
                 b === b′ || copy!(b, b′)
             end
         end
-        return nothing
     end
+    _missing_blocks!(f!, tblocks, Fblocks)
     return nothing
 end
 # a single output with a block in every sector of `t`, such as the eigenvalues or a projection:
@@ -105,7 +94,7 @@ function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
 end
 @noinline function _factorize_blocks_of_input!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
     for (c, b) in tblocks
-        Nblock = _required_block(f!, Nblocks, gettoken(Nblocks, c), c)
+        Nblock = _required_block(f!, Nblocks, c)
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
             Nblock′ = f!(b, Nblock, alg)
             # deal with the case where the output is not the same as the input
@@ -114,29 +103,28 @@ end
     end
     return nothing
 end
-# the null space `N` has no block in a sector where `t` has full rank, and the full space as block
-# in a sector where `t` has no block
-function _factorize_null_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
-    foreachsector(tblocks, Nblocks) do c, ((tfound, ttoken), (Nfound, Ntoken))
-        Nfound || return nothing
-        Nblock = gettokenvalue(Nblocks, Ntoken)
+# Iterate over the requested null space. A sector with no input block contributes
+# the full space, and a sector with no null vectors needs no factorization.
+@noinline function _factorize_null_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+    for (c, Nblock) in Nblocks
+        tfound, ttoken = gettoken(tblocks, c)
         if !tfound
             _missing_block!(f!, Val(1), c, Nblock)
-            return nothing
+            continue
         end
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
             Nblock′ = f!(gettokenvalue(tblocks, ttoken), Nblock, alg)
             Nblock === Nblock′ || copy!(Nblock, Nblock′)
         end
-        return nothing
     end
     return nothing
 end
 
-# the block of an output `iter` with lookup result `(found, token)` in a sector `c` of `t`, which
-# the output must have, unless it has no blocks at all: an empty output, such as `Q` when only
-# `R` of a QR decomposition is needed, gets `0 × 0` blocks, which MatrixAlgebraKit does not compute
-function _required_block(f!, iter, (found, token), c::Sector)
+# An output must have a block in sector `c` of `t` unless it has no blocks at all.
+# An empty output, such as `Q` when only `R` is needed, gets `0 × 0` blocks, which
+# MatrixAlgebraKit does not compute.
+function _required_block(f!, iter, c::Sector)
+    found, token = gettoken(iter, c)
     found && return gettokenvalue(iter, token)
     isempty(keys(iter)) || _missing_output_error(f!, c)
     return _emptyblock(iter, c)
@@ -148,7 +136,7 @@ end
 # for the batched factorizations
 @noinline function _collect_blocks(f!, tblocks, Fblocks...)
     return [b for (_, b) in tblocks],
-        map(iter -> [_required_block(f!, iter, gettoken(iter, c), c) for (c, _) in tblocks], Fblocks)...
+        map(iter -> [_required_block(f!, iter, c) for (c, _) in tblocks], Fblocks)...
 end
 
 for f! in (
