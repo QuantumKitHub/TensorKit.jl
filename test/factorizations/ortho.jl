@@ -231,6 +231,7 @@ end
     # t only has a block in sector 0; the codomain also has sector 1 and the domain sector -1
     V1 = U1Space(0 => 2, 1 => 3)
     V2 = U1Space(0 => 3, -1 => 2)
+    V3 = U1Space(-1 => 3)
     c₊, c₋ = U1Irrep(1), U1Irrep(-1)
     for T in eltypes
         t = randn(T, V1 ← V2)
@@ -259,6 +260,16 @@ end
         @test isisometric(Nᴴ; side = :right)
         @test norm(t * Nᴴ') ≈ 0 atol = 100 * eps(norm(t))
         @test TensorKit.hasblock(Nᴴ, c₋)
+
+        # V1 and V3 have no sector in common, so every block must be filled in.
+        t0 = randn(T, V1 ← V3)
+        @test isempty(blocksectors(t0))
+        U, S, Vᴴ = svd_full(t0)
+        @test U == id(V1)
+        @test isempty(blocksectors(S))
+        @test Vᴴ == id(V3)
+        @test qr_null(t0) == id(V1)
+        @test lq_null(t0) == id(V3)
 
         # P = √(t' * t) vanishes in the sectors in which t has no block
         V = U1Space(0 => 1, -1 => 2)

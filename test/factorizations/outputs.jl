@@ -53,17 +53,3 @@ end
     @test left_polar!(copy(t), (similar(t), F0))[1] ≈ left_polar(t)[1]
     @test right_polar!(copy(t), (F0, similar(t)))[2] ≈ right_polar(t)[2]
 end
-
-@timedtestset "Full factors with disjoint sectors" begin
-    V = U1Space(0 => 2, 1 => 1)
-    W = U1Space(-1 => 3)
-    A = randn(ComplexF64, V ← W)
-    @test isempty(blocksectors(A))
-
-    U, S, Vᴴ = svd_full(A)
-    @test U == id(V)
-    @test isempty(blocksectors(S))
-    @test Vᴴ == id(W)
-    @test qr_null(A) == id(V)
-    @test lq_null(A) == id(W)
-end
