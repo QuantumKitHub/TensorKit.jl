@@ -423,7 +423,13 @@ function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
     TC = scalartype(C)
     Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
     mul!(Cnew, A, B)
-    TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+    # GPU permutation kernels multiply by β unconditionally. Pass a strong zero
+    # when overwriting C so old NaNs cannot propagate.
+    if !(storagetype(C) <: CPUStorage) && iszero(β)
+        TO.tensoradd!(C, Cnew, pAB, false, α, Zero(), backend, allocator)
+    else
+        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+    end
     TO.tensorfree!(Cnew, allocator)
     return C
 end
