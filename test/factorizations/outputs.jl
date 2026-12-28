@@ -21,6 +21,16 @@ using MatrixAlgebraKit: project_hermitian!, project_antihermitian!, project_isom
     @test_throws SpaceMismatch qr_compact!(copy(A), (randn(ComplexF64, V ← W), randn(ComplexF64, W ← V)))
     @test_throws SpaceMismatch svd_compact!(copy(A), (randn(ComplexF64, V ← W), DiagonalTensorMap{Float64}(undef, W), randn(ComplexF64, W ← V)))
 
+    # Q and P can have the right number of blocks but miss an input sector.
+    X = U1Space(0 => 2, -1 => 1)
+    F = similar(A, X ← X)
+    @test_throws SpaceMismatch qr_full!(copy(A), (F, similar(A)))
+    @test_throws SpaceMismatch lq_full!(copy(A), (similar(A), F))
+    @test_throws SpaceMismatch left_polar!(copy(A), (similar(A), F))
+    @test_throws SpaceMismatch right_polar!(copy(A), (F, similar(A)))
+    @test_throws SpaceMismatch qr_full!(copy(A), (similar(A), similar(B)))
+    @test_throws ArgumentError qr_full!(copy(B), (similar(B), similar(A)))
+
     # a null space can be empty: `A` has full rank in every sector
     N = qr_null(A)
     @test dim(domain(N)) == 0
@@ -35,6 +45,13 @@ end
     V0 = zerospace(V)
     Q, R = qr_compact!(copy(t), (similar(t, V ← V0), similar(t, V ← V)))
     @test R ≈ qr_compact(t)[2]
+
+    # Omitting Q or P leaves only the input sectors to process.
+    F0 = similar(t, V0 ← V0)
+    @test qr_full!(copy(t), (F0, similar(t)))[2] ≈ qr_full(t)[2]
+    @test lq_full!(copy(t), (similar(t), F0))[1] ≈ lq_full(t)[1]
+    @test left_polar!(copy(t), (similar(t), F0))[1] ≈ left_polar(t)[1]
+    @test right_polar!(copy(t), (F0, similar(t)))[2] ≈ right_polar(t)[2]
 end
 
 @timedtestset "Full factors with disjoint sectors" begin

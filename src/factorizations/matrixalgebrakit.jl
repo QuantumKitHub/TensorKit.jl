@@ -58,15 +58,29 @@ _missing_block!(::typeof(right_polar!), ::Val{1}, c, P) = fill!(P, zero(eltype(P
 # the null space of t m × 0 or 0 × n is the full space
 _missing_block!(::Union{typeof(qr_null!), typeof(lq_null!)}, ::Val{1}, c, N) = one!(N)
 
-# After processing the input, each nonempty output has a block in every input sector.
-# Only outputs with more blocks can need an identity or zero fill.
+# Once every input sector has been found in a nonempty output, only a larger
+# output can have extra sectors.
+function _missing_blocks!(f!::Fn, tblocks, iter, k::Val) where {Fn}
+    length(iter) > length(tblocks) || return nothing
+    for (c, b) in iter
+        hasblock(tblocks, c) || _missing_block!(f!, k, c, b)
+    end
+    return nothing
+end
 function _missing_blocks!(f!::Fn, tblocks, Fblocks::Tuple{Vararg{Any, N}}) where {Fn, N}
     map(Fblocks, ntuple(Val, Val(N))) do iter, k
-        length(iter) > length(tblocks) || return nothing
-        for (c, b) in iter
-            hasblock(tblocks, c) || _missing_block!(f!, k, c, b)
+        return _missing_blocks!(f!, tblocks, iter, k)
+    end
+    return nothing
+end
+
+function _factorize_block!(f!, alg, tblock, Fbs)
+    @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
+        Fbs′ = f!(tblock, Fbs, alg)
+        # deal with the case where the output is not in-place
+        for (b′, b) in zip(Fbs′, Fbs)
+            b === b′ || copy!(b, b′)
         end
-        return nothing
     end
     return nothing
 end
@@ -75,17 +89,39 @@ end
 @noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple) where {Fn}
     for (c, tblock) in tblocks
         Fbs = map(iter -> _required_block(f!, iter, c), Fblocks)
-        @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
-            Fbs′ = f!(tblock, Fbs, alg)
-            # deal with the case where the output is not in-place
-            for (b′, b) in zip(Fbs′, Fbs)
-                b === b′ || copy!(b, b′)
-            end
-        end
+        _factorize_block!(f!, alg, tblock, Fbs)
     end
     _missing_blocks!(f!, tblocks, Fblocks)
     return nothing
 end
+
+# In full QR/LQ and polar decompositions, Q or P covers every sector that needs
+# work. If the caller omitted this factor, the input covers the remaining work.
+@noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple{Any, Any}, ::Val{k}) where {Fn, k}
+    driver, other = Fblocks[k], Fblocks[3 - k]
+    iszero(length(driver)) && return _factorize_blocks!(f!, alg, tblocks, Fblocks)
+
+    nfound = 0
+    for (c, b) in driver
+        found, token = gettoken(tblocks, c)
+        if !found
+            _missing_block!(f!, Val(k), c, b)
+            continue
+        end
+        nfound += 1
+        b′ = _required_block(f!, other, c)
+        Fbs = k == 1 ? (b, b′) : (b′, b)
+        _factorize_block!(f!, alg, gettokenvalue(tblocks, token), Fbs)
+    end
+    # A malformed driver can omit an input sector even if its block count is right.
+    if nfound != length(tblocks)
+        c = first(c for c in keys(tblocks) if !hasblock(driver, c))
+        _missing_output_error(f!, c)
+    end
+    _missing_blocks!(f!, tblocks, other, Val(3 - k))
+    return nothing
+end
+
 # a single output with a block in every sector of `t`, such as the eigenvalues or a projection:
 # loop over the blocks of `t` and look up the output block by sector
 function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
@@ -139,13 +175,18 @@ end
         map(iter -> [_required_block(f!, iter, c) for (c, _) in tblocks], Fblocks)...
 end
 
-for f! in (
-        :qr_compact!, :qr_full!, :lq_compact!, :lq_full!,
-        :eig_full!, :eigh_full!, :left_polar!, :right_polar!,
-    )
+for f! in (:qr_compact!, :lq_compact!, :eig_full!, :eigh_full!)
     @eval function MAK.$f!(t::AbstractTensorMap, F, alg::AbstractAlgorithm)
         $(f! in (:eig_full!, :eigh_full!) && :(LinearAlgebra.checksquare(t)))
         @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks!($f!, alg, blocks(t), map(blocks, F))
+        return F
+    end
+end
+
+# k is the position of Q or P in the output tuple.
+for (f!, k) in ((:qr_full!, 1), (:lq_full!, 2), (:left_polar!, 2), (:right_polar!, 1))
+    @eval function MAK.$f!(t::AbstractTensorMap, F, alg::AbstractAlgorithm)
+        @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks!($f!, alg, blocks(t), map(blocks, F), Val($k))
         return F
     end
 end
