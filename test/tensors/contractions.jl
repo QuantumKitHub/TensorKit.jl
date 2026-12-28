@@ -232,26 +232,29 @@ end
         P = A' * B
         for q in (p, ((1, 3), (2, 4)))
             D = permute(P, q)
+            C₀ = randn(T, space(D))
             C = similar(D)
-            for (α, β, scale) in (
-                    (TensorKit.One(), TensorKit.Zero(), 1),
-                    (TensorKit.One(), TensorKit.One(), 2),
-                    (T(0.25), TensorKit.Zero(), 0.25),
+            for (α, β) in (
+                    (TensorKit.One(), TensorKit.Zero()),
+                    (TensorKit.One(), TensorKit.One()),
+                    (T(0.25), TensorKit.Zero()),
+                    (0.5, -0.0),
+                    (0.5, T(0.25)),
                 )
-                iszero(β) && fill!(C.data, T(NaN))
+                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, C₀)
                 TensorOperations.tensorcontract!(C, A', p, false, B, p, false, q, α, β)
-                @test C ≈ scale * D
+                @test C ≈ T(α) * D + T(β) * C₀
             end
 
             # A zero product coefficient needs no input or output permutation buffers.
             buffer = TensorOperations.BufferAllocator()
             for β in (zero(T), one(T), T(2))
-                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, D)
+                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, C₀)
                 TensorOperations.tensorcontract!(
                     C, A', p, false, B, p, false, q, zero(T), β,
                     TensorOperations.DefaultBackend(), buffer
                 )
-                @test C ≈ β * D
+                @test C ≈ β * C₀
             end
             @test buffer.max_offset == 0
         end

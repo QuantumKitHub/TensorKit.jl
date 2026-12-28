@@ -118,15 +118,10 @@ end
     return nothing
 end
 
-# Share contraction planning across assignment, accumulation and scaling.
-_contract_scalars(C, A, B, α, β) = (α, β)
-function _contract_scalars(
-        C::AbstractTensorMap{T}, A::AbstractTensorMap{T}, B::AbstractTensorMap{T}, α, β
-    ) where {T <: BlasFloat}
-    isconcretetype(T) || return α, β
-    α′ = α isa Union{One, Zero} ? convert(T, α) : α
-    β′ = β isa Union{One, Zero} ? convert(T, β) : β
-    return α′, β′
+# Use the BLAS output type for both real and complex coefficients, as in TensorOperations.
+function _standardize_blas_scalar(C, α)
+    T = scalartype(C)
+    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : TO.standardize_scalartype(C, α)
 end
 
 function TO.tensorcontract!(
@@ -142,23 +137,24 @@ function TO.tensorcontract!(
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
-    α, β = _contract_scalars(C, A, B, α, β)
+    α′ = _standardize_blas_scalar(C, α)
+    β′ = _standardize_blas_scalar(C, β)
     if conjA && conjB
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
         B′ = B'
         pB′ = adjointtensorindices(B, pB)
-        contract!(C, A′, pA′, B′, pB′, pAB′, α, β, backend, allocator)
+        contract!(C, A′, pA′, B′, pB′, pAB′, α′, β′, backend, allocator)
     elseif conjA
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
-        contract!(C, A′, pA′, B, pB, pAB′, α, β, backend, allocator)
+        contract!(C, A′, pA′, B, pB, pAB′, α′, β′, backend, allocator)
     elseif conjB
         B′ = B'
         pB′ = adjointtensorindices(B, pB)
-        contract!(C, A, pA, B′, pB′, pAB′, α, β, backend, allocator)
+        contract!(C, A, pA, B′, pB′, pAB′, α′, β′, backend, allocator)
     else
-        contract!(C, A, pA, B, pB, pAB′, α, β, backend, allocator)
+        contract!(C, A, pA, B, pB, pAB′, α′, β′, backend, allocator)
     end
     return C
 end
@@ -485,12 +481,7 @@ function blas_contract!(
         _mul_permuted!(C, Anew, Bnew, ipAB, pAB, α, β, backend, allocator)
     else
         Cnew = permute(C, ipAB)
-        unit_update = TC <: BlasFloat && α === one(TC) && (β === zero(TC) || β === one(TC))
-        if unit_update
-            mul!(Cnew, Anew, Bnew, true, isone(β))
-        else
-            mul!(Cnew, Anew, Bnew, α, β)
-        end
+        mul!(Cnew, Anew, Bnew, α, β)
     end
 
     copyA && TO.tensorfree!(Anew, allocator)

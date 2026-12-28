@@ -213,8 +213,9 @@ function planarcontract!(
         backend, allocator
     )
     if BraidingStyle(sectortype(C)) == Bosonic()
-        α, β = _contract_scalars(C, A, B, α, β)
-        return contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
+        α′ = _standardize_blas_scalar(C, α)
+        β′ = _standardize_blas_scalar(C, β)
+        return contract!(C, A, pA, B, pB, pAB, α′, β′, backend, allocator)
     end
 
     @timeit_debug GLOBAL_TIMER "planarcontract!" begin
