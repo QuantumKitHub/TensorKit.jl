@@ -142,6 +142,12 @@ for V in spacelist
                 @test s′ ≈ diagview(s)
                 @test s′ isa TensorKit.SectorVector
 
+                s_buf = similar(s′)
+                t_copy = t isa TensorKit.AdjointTensorMap ? copy(parent(t))' : copy(t)
+                s″ = svd_vals!(t_copy, s_buf, DefaultAlgorithm())
+                @test s″ === s_buf
+                @test s″ ≈ diagview(s)
+
                 s2 = @constinferred DiagonalTensorMap(s′)
                 @test s2 ≈ s
 

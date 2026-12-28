@@ -40,6 +40,8 @@ MAK.qr_null!(t::AdjointTensorMap, N, alg::AbstractAlgorithm) =
     lq_null!(adjoint(t), adjoint(N), _adjoint(alg))
 MAK.lq_null!(t::AdjointTensorMap, N, alg::AbstractAlgorithm) =
     qr_null!(adjoint(t), adjoint(N), _adjoint(alg))
+MAK.svd_vals!(t::AdjointTensorMap, S, alg::AbstractAlgorithm) =
+    svd_vals!(adjoint(t), S, _adjoint(alg))
 
 MAK.is_left_isometric(t::AdjointTensorMap; kwargs...) =
     MAK.is_right_isometric(adjoint(t); kwargs...)
