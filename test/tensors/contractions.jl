@@ -191,6 +191,11 @@ end
         backend = TensorOperations.DefaultBackend()
         buffer = TensorOperations.BufferAllocator()
 
+        # Assignment, accumulation and real scaling should share the BLAS scalar type.
+        for α in (TensorKit.One(), TensorKit.Zero(), 0.5)
+            @test @inferred(TensorKit._standardize_blas_scalar(Cref, α)) === T(α)
+        end
+
         # A zero product coefficient skips even the input permutations.
         for β in (zero(T), -zero(T), one(T), T(2))
             C = copy(Cref)
