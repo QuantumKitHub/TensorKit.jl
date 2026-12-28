@@ -139,14 +139,18 @@ for V in spacelist
                 β = T <: Complex ? T(-0.7im) : T(-0.7)
                 for p in (((1, 2), (3, 4)), ((2, 3), (4, 1)), ((3,), (1, 2, 4)), ((), (4, 3, 2, 1)))
                     tdst = rand(T, permute(space(tref), p))
-                    ref = permute!(copy(tdst), tref, p, α, β)
+                    P = permute(tref, p)
+                    ref = α * P + β * tdst
                     # adjoint source
                     @test permute!(copy(tdst), t', p, α, β) ≈ ref
-                    @test @constinferred(permute!(copy(tdst), t', p)) ≈ permute(tref, p)
+                    @test @constinferred(permute!(copy(tdst), t', p)) ≈ P
                     # adjoint destination
                     D = copy(tdst')
                     permute!(D', tref, p, α, β)
                     @test D' ≈ ref
+                    fill!(D, T(NaN))
+                    @test permute!(D', tref, p, 0.5, -0.0) === D'
+                    @test D' ≈ 0.5 * P
                     # adjoint source and destination
                     D = copy(tdst')
                     permute!(D', t', p, α, β)
@@ -271,24 +275,4 @@ for V in spacelist
         end
     end
     TensorKit.empty_globalcaches!()
-end
-
-@testset "Index transformation coefficients" begin
-    V = SU2Space(0 => 1, 1 // 2 => 1)
-    W = V ⊗ V
-    p = ((1, 3), (2, 4))
-    A = randn(ComplexF32, W ← W)
-    P = permute(A, p)
-    C₀ = randn(ComplexF32, space(P))
-    for (α, β) in (
-            (TensorKit.One(), TensorKit.Zero()),
-            (0.5, -0.0),
-            (0.25, 0.5),
-            (1 + 0.25im, -0.5im),
-        )
-        C = copy(C₀')'
-        iszero(β) && fill!(parent(C), ComplexF32(NaN))
-        @test permute!(C, A, p, α, β) === C
-        @test C ≈ ComplexF32(α) * P + ComplexF32(β) * C₀
-    end
 end

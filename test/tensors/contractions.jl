@@ -179,26 +179,49 @@ for V in spacelist
     TensorKit.empty_globalcaches!()
 end
 
-@timedtestset "Contraction outside `@tensor` rewinds the allocator" begin
-    # `tensorfree!` is a no-op for a `BufferAllocator`, so the permuted copies of a
-    # contraction are only given back by resetting it; outside `@tensor` there is no
-    # surrounding checkpoint to do so.
+@timedtestset "Contraction coefficients and buffer reuse outside `@tensor`" begin
     using .TestSetup: VRepU₁, VRepSU₂, VfRepSU₂
-    @testset for V in (VRepU₁, VRepSU₂, VfRepSU₂)
+    @testset for V in (VRepU₁, VRepSU₂, VfRepSU₂), T in (Float64, ComplexF64)
         V1, V2, V3, V4 = V
-        A = randn(V1 ⊗ V2 ⊗ V3)
-        B = randn(V3' ⊗ V2' ⊗ V4)
+        A = randn(T, V1 ⊗ V2 ⊗ V3)
+        B = randn(T, V3' ⊗ V2' ⊗ V4)
         @tensor Cref[d; a] := A[a b c] * B[c b d]
+        inputs = (A, ((1,), (2, 3)), false, B, ((2, 1), (3,)), false)
+        p = ((2,), (1,))
+        backend = TensorOperations.DefaultBackend()
         buffer = TensorOperations.BufferAllocator()
+
+        # A zero product coefficient skips even the input permutations.
+        for β in (zero(T), -zero(T), one(T), T(2))
+            C = copy(Cref)
+            iszero(β) && fill!(C, T(NaN))
+            tensorcontract!(C, inputs..., p, zero(T), β, backend, buffer)
+            @test C ≈ β * Cref
+        end
+        @test buffer.max_offset == 0
+
+        # Outside `@tensor` the contraction itself must rewind the buffer.
         for _ in 1:2
-            C = TensorOperations.tensorcontract(
-                A, ((1,), (2, 3)), false, B, ((2, 1), (3,)), false, ((2,), (1,)), true,
-                TensorOperations.DefaultBackend(), buffer
-            )
+            C = tensorcontract(inputs..., p, true, backend, buffer)
             @test isempty(buffer)
             @test C ≈ Cref
         end
         @test buffer.max_offset > 0
+
+        # Check both direct writes and writes that require an output permutation.
+        for (q, D) in ((p, Cref), (((2, 1), ()), repartition(Cref, 2)))
+            C₀ = randn(T, space(D))
+            for (α, β) in (
+                    (TensorKit.One(), TensorKit.Zero()), (TensorKit.One(), TensorKit.One()),
+                    (T(0.25), TensorKit.Zero()), (0.5, -0.0), (0.5, T(0.25)),
+                )
+                C = copy(C₀)
+                iszero(β) && fill!(C, T(NaN))
+                tensorcontract!(C, inputs..., q, α, β, backend, buffer)
+                @test C ≈ T(α) * D + T(β) * C₀
+                @test isempty(buffer)
+            end
+        end
     end
 end
 
@@ -223,45 +246,7 @@ end
     end
 end
 
-@testset "Contraction coefficients" begin
-    V = U1Space(-1 => 1, 0 => 2, 1 => 1)
-    W = V ⊗ V
-    p = ((1, 2), (3, 4))
-    for T in (Float64, ComplexF64)
-        A, B = randn(T, W ← W), randn(T, W ← W)
-        P = A' * B
-        for q in (p, ((1, 3), (2, 4)))
-            D = permute(P, q)
-            C₀ = randn(T, space(D))
-            C = similar(D)
-            for (α, β) in (
-                    (TensorKit.One(), TensorKit.Zero()),
-                    (TensorKit.One(), TensorKit.One()),
-                    (T(0.25), TensorKit.Zero()),
-                    (0.5, -0.0),
-                    (0.5, T(0.25)),
-                )
-                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, C₀)
-                TensorOperations.tensorcontract!(C, A', p, false, B, p, false, q, α, β)
-                @test C ≈ T(α) * D + T(β) * C₀
-            end
-
-            # A zero product coefficient needs no input or output permutation buffers.
-            buffer = TensorOperations.BufferAllocator()
-            for β in (zero(T), -zero(T), one(T), T(2))
-                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, C₀)
-                TensorOperations.tensorcontract!(
-                    C, A', p, false, B, p, false, q, zero(T), β,
-                    TensorOperations.DefaultBackend(), buffer
-                )
-                @test C ≈ β * C₀
-            end
-            @test buffer.max_offset == 0
-        end
-    end
-end
-
-@testset "Scaled contraction clears sectors missing from the product" begin
+@timedtestset "Scaled contraction clears sectors missing from the product" begin
     V = Z2Space(0 => 1, 1 => 2)
     p = ((1,), (2,))
     # The missing sector can precede or follow the sector with a contribution.
@@ -273,7 +258,7 @@ end
         C = similar(D)
         for β in (TensorKit.Zero(), zero(T), -zero(T))
             fill!(C, T(NaN))
-            TensorOperations.tensorcontract!(C, A, p, false, B, p, false, p, T(2), β)
+            tensorcontract!(C, A, p, false, B, p, false, p, T(2), β)
             @test iszero(block(C, Z2Irrep(1 - i)))
             @test C ≈ D
         end
