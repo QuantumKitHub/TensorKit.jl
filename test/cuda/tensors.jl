@@ -740,13 +740,15 @@ end
 
 @testset "Scaled contraction overwrites a permuted CUDA destination" begin
     V = U1Space(-1 => 1, 0 => 2, 1 => 1)
-    W = V ⊗ V
     p = ((1, 2), (3, 4))
     q = ((1, 3), (2, 4))
-    for (TA, T, TC) in (
-            (Float64, Float64, Float64), (ComplexF64, ComplexF64, ComplexF64),
-            (Float32, Float64, Float64), (Float32, Float64, Float32),
+    # Exercise both the unique and generic fusion kernels.
+    for (S, TA, T, TC) in (
+            (V, Float64, Float64, Float64), (V, ComplexF64, ComplexF64, ComplexF64),
+            (V, Float32, Float64, Float64), (V, Float32, Float64, Float32),
+            (SU2Space(0 => 1, 1 // 2 => 1), Float64, Float64, Float64),
         )
+        W = S ⊗ S
         A, B = randn(TA, W ← W), randn(T, W ← W)
         expected = 2 * permute(A * B, q)
         dA, dB = adapt(CuArray, A), adapt(CuArray, B)

@@ -423,18 +423,7 @@ function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
     TC = scalartype(C)
     Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
     mul!(Cnew, A, B)
-    # Keep zero and one out of the permutation closure.
-    if TC <: BlasFloat
-        α isa BlasFloat && iszero(α) && (α = Zero())
-        α isa BlasFloat && isone(α) && (α = One())
-        β isa BlasFloat && isone(β) && (β = One())
-    end
-    # Overwriting C must discard NaNs even when α != 1.
-    if TC <: BlasFloat && β isa BlasFloat && iszero(β)
-        TO.tensoradd!(C, Cnew, pAB, false, α, Zero(), backend, allocator)
-    else
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-    end
+    TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
     TO.tensorfree!(Cnew, allocator)
     return C
 end
@@ -449,6 +438,10 @@ function blas_contract!(
     bstyle = BraidingStyle(sectortype(C))
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
+    if iszero(α)
+        isone(β) || rmul!(C, β)
+        return C
+    end
     TC = scalartype(C)
 
     # check which tensors have to be permuted/copied

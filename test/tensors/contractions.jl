@@ -242,6 +242,18 @@ end
                 TensorOperations.tensorcontract!(C, A', p, false, B, p, false, q, α, β)
                 @test C ≈ scale * D
             end
+
+            # A zero product coefficient needs no input or output permutation buffers.
+            buffer = TensorOperations.BufferAllocator()
+            for β in (zero(T), one(T), T(2))
+                iszero(β) ? fill!(C.data, T(NaN)) : copy!(C, D)
+                TensorOperations.tensorcontract!(
+                    C, A', p, false, B, p, false, q, zero(T), β,
+                    TensorOperations.DefaultBackend(), buffer
+                )
+                @test C ≈ β * D
+            end
+            @test buffer.max_offset == 0
         end
     end
 end

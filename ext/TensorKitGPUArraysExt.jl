@@ -505,7 +505,8 @@ end
         coords = _coordinates(w - (@inbounds work_offsets[b]), blk.sz, blk.dense_strides)
         i_dst = _linear_index(coords, blk.strides_dst, blk.offsets_dst)
         i_src = _linear_index(coords, blk.permuted_strides_src, blk.offsets_src)
-        @inbounds data_dst[i_dst] = α * blk.coeff * op(data_src[i_src]) + β * data_dst[i_dst]
+        val = @inbounds α * blk.coeff * op(data_src[i_src])
+        @inbounds data_dst[i_dst] = iszero(β) ? val : val + β * data_dst[i_dst]
     end
 end
 
@@ -546,7 +547,7 @@ end
             pst_src, offs_src = structs_src[blk.src_offset + j]
             acc += coeff * op(data_src[_linear_index(coords, pst_src, offs_src)])
         end
-        @inbounds data_dst[i_dst] = α * acc + β * data_dst[i_dst]
+        @inbounds data_dst[i_dst] = iszero(β) ? α * acc : α * acc + β * data_dst[i_dst]
     end
 end
 
