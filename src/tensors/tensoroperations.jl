@@ -118,10 +118,16 @@ end
     return nothing
 end
 
+# TODO: Use TO.standardize_scalartype once TensorOperations exports it.
+_standardize_scalartype(C, α::Number) = _standardize_scalartype(scalartype(C), α)
+_standardize_scalartype(::Type{T}, α::Number) where {T <: Number} = convert(T, α)
+_standardize_scalartype(::Type{T}, α::Real) where {T <: Complex} = convert(real(T), α)
+_standardize_scalartype(::Type, α::Number) = α
+
 # Use the BLAS output type for both real and complex coefficients, as in TensorOperations.
 function _standardize_blas_scalar(C, α)
     T = scalartype(C)
-    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : TO.standardize_scalartype(C, α)
+    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : _standardize_scalartype(C, α)
 end
 
 function TO.tensorcontract!(

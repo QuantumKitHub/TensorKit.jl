@@ -644,8 +644,8 @@ function unwrap_adjoints(tdst, tsrc, p::Index2Tuple, levels, conjsrc::Bool, α, 
     tdst′, p″, conjsrc″, α′, β′ = _unwrap_destination(tdst, p′, conjsrc′, α, β)
     # Device permutation kernels rely on a strong Zero() to discard uninitialized data.
     if storagetype(tdst′) <: CPUStorage
-        α′ = TO.standardize_scalartype(tdst′, α′)
-        β′ = TO.standardize_scalartype(tdst′, β′)
+        α′ = _standardize_scalartype(tdst′, α′)
+        β′ = _standardize_scalartype(tdst′, β′)
     end
     return (tdst′, tsrc′, p″, levels′, conjsrc″, α′, β′)
 end
