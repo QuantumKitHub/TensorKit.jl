@@ -164,6 +164,12 @@ for V in spacelist
                 transpose!(D', t', p, α, β)
                 @test D' ≈ ref
 
+                # Real coefficients keep the destination precision even for complex tensors.
+                _, _, _, _, _, α′, β′ = @inferred TensorKit.unwrap_adjoints(
+                    D', tref, p, nothing, false, 0.5f0, -0.0f0
+                )
+                @test (α′, β′) === (0.5, -0.0)
+
                 # conjugation through TensorOperations
                 A = rand(T, W)
                 Aref = copy(A')

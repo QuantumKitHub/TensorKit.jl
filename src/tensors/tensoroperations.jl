@@ -127,7 +127,7 @@ _standardize_scalartype(::Type, α::Number) = α
 # Use the BLAS output type for both real and complex coefficients, as in TensorOperations.
 function _standardize_blas_scalar(C, α)
     T = scalartype(C)
-    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : _standardize_scalartype(C, α)
+    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : _standardize_scalartype(T, α)
 end
 
 function TO.tensorcontract!(
