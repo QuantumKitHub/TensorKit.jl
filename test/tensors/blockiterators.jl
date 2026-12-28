@@ -101,3 +101,18 @@ end
     end
     @test seen == collect(blocksectors(t))
 end
+
+@testset "foreachblock uses SortedSectorUnion" begin
+    V = U1Space(i => 2 for i in -3:3)
+    W = U1Space(i => 1 for i in 0:5)
+    t1 = rand(V ⊗ V ← V)
+    t2 = rand(W ← V)'
+    cs_ref = sort!(unique!(vcat(collect(blocksectors(t1)), collect(blocksectors(t2)))))
+    seen = U1Irrep[]
+    TensorKit.foreachblock(t1, t2) do c, (b1, b2)
+        push!(seen, c)
+        @test b1 == block(t1, c)
+        @test b2 == block(t2, c)
+    end
+    @test seen == cs_ref
+end

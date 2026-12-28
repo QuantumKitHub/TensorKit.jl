@@ -180,7 +180,7 @@ end
 """
 function foreachblock(f, t, ts::Vararg{Any, N}; scheduler = nothing) where {N}
     tensors = (t, ts...)
-    allsectors = union(map(blocksectors, tensors)...)
+    allsectors = SortedSectorUnion(map(blocksectors, tensors))
     foreach(allsectors) do c
         return f(c, map(x -> block(x, c), tensors))
     end
