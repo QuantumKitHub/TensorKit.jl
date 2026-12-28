@@ -222,40 +222,45 @@ function planarcontract!(
         B_in_layout = (cindB, oindB) == (codomainind(B), domainind(B))
 
         cp = TO.allocator_checkpoint!(allocator)
-        if A_in_layout
-            A′ = A
-        else
-            A′ = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(
-                scalartype(A), A, (oindA, cindA), false, Val(true), allocator
-            )
-            transpose!(A′, A, (oindA, cindA), One(), Zero(), backend, allocator)
+        try
+            A′ = A_in_layout ? A : (
+                    @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(
+                        scalartype(A), A, (oindA, cindA), false, Val(true), allocator
+                    )
+                )
+            try
+                A_in_layout || transpose!(A′, A, (oindA, cindA), One(), Zero(), backend, allocator)
+                B′ = B_in_layout ? B : (
+                        @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(
+                            scalartype(B), B, (cindB, oindB), false, Val(true), allocator
+                        )
+                    )
+                try
+                    B_in_layout || transpose!(B′, B, (cindB, oindB), One(), Zero(), backend, allocator)
+                    if _isdirectoutput(pAB′, length(oindA))
+                        mul!(C, A′, B′, α, β)
+                    else # as in `blas_contract!`, a non-trivial `pAB` requires an intermediate
+                        AB = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_contract(
+                            scalartype(C), A′, (codomainind(A′), domainind(A′)), false,
+                            B′, (codomainind(B′), domainind(B′)), false,
+                            TO.trivialpermutation(length(oindA), length(oindB)), Val(true), allocator
+                        )
+                        try
+                            mul!(AB, A′, B′, One(), Zero())
+                            transpose!(C, AB, pAB′, α, β, backend, allocator)
+                        finally
+                            TO.tensorfree!(AB, allocator)
+                        end
+                    end
+                finally
+                    B_in_layout || TO.tensorfree!(B′, allocator)
+                end
+            finally
+                A_in_layout || TO.tensorfree!(A′, allocator)
+            end
+        finally
+            TO.allocator_reset!(allocator, cp)
         end
-
-        if B_in_layout
-            B′ = B
-        else
-            B′ = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(
-                scalartype(B), B, (cindB, oindB), false, Val(true), allocator
-            )
-            transpose!(B′, B, (cindB, oindB), One(), Zero(), backend, allocator)
-        end
-
-        if _isdirectoutput(pAB′, length(oindA))
-            mul!(C, A′, B′, α, β)
-        else # as in `blas_contract!`, a non-trivial `pAB` requires an intermediate
-            AB = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_contract(
-                scalartype(C), A′, (codomainind(A′), domainind(A′)), false,
-                B′, (codomainind(B′), domainind(B′)), false,
-                TO.trivialpermutation(length(oindA), length(oindB)), Val(true), allocator
-            )
-            mul!(AB, A′, B′, One(), Zero())
-            transpose!(C, AB, pAB′, α, β, backend, allocator)
-            TO.tensorfree!(AB, allocator)
-        end
-
-        A_in_layout || TO.tensorfree!(A′, allocator)
-        B_in_layout || TO.tensorfree!(B′, allocator)
-        TO.allocator_reset!(allocator, cp)
     end
     return C
 end
