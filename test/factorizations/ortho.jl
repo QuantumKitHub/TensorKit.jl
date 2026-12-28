@@ -261,10 +261,21 @@ end
         @test TensorKit.hasblock(Nᴴ, c₋)
 
         # P = √(t' * t) vanishes in the sectors in which t has no block
-        tp = randn(T, V1 ← U1Space(0 => 1, -1 => 2))
-        W, P = left_polar(tp)
+        V = U1Space(0 => 1, -1 => 2)
+        tp = randn(T, V1 ← V)
+        P = similar(tp, V ← V)
+        fill!(block(P, c₋), T(NaN))
+        W, P = left_polar!(copy(tp), (similar(tp), P))
         @test W * P ≈ tp
         @test iszero(block(P, c₋))
+
+        # An adjoint would dispatch back to left_polar!. Exercise right_polar! directly.
+        tr = randn(T, V ← V1)
+        fill!(block(P, c₋), T(NaN))
+        P, Wᴴ = right_polar!(copy(tr), (P, similar(tr)))
+        @test P * Wᴴ ≈ tr
+        @test iszero(block(P, c₋))
+
         P, Wᴴ = right_polar(tp')
         @test P * Wᴴ ≈ tp'
         @test iszero(block(P, c₋))
