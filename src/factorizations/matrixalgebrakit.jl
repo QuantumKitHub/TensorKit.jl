@@ -121,11 +121,7 @@ end
 
 # a single output with a block in every sector of `t`, such as the eigenvalues or a projection:
 # loop over the blocks of `t` and look up the output block by sector
-function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
-    _factorize_blocks_of_input!(f!, alg, tblocks, Nblocks)
-    return nothing
-end
-@noinline function _factorize_blocks_of_input!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+@noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
     for (c, b) in tblocks
         Nblock = _required_block(f!, Nblocks, c)
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
