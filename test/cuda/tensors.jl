@@ -763,5 +763,11 @@ end
             TO.tensorcontract!(C, dA, p, false, dB, p, false, q, T(2), β)
             @test adapt(Array, C) ≈ expected
         end
+
+        # A zero product coefficient must discard NaNs in the inputs as well.
+        fill!(dA.data, TA(NaN))
+        fill!(C.data, TC(NaN))
+        TO.tensorcontract!(C, dA, p, false, dB, p, false, q, zero(T), zero(T))
+        @test iszero(adapt(Array, C))
     end
 end

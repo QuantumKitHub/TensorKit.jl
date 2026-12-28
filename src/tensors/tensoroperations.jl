@@ -447,6 +447,8 @@ function blas_contract!(
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
     if iszero(α)
+        # The bosonic planar path normally relies on mul! to check the spaces.
+        @boundscheck spacecheck_contract(C, A, pA, false, B, pB, false, _canonicalize(pAB, C))
         isone(β) || scale!(C, β)
         return C
     end
