@@ -58,8 +58,9 @@ _missing_block!(::typeof(right_polar!), ::Val{1}, c, P) = fill!(P, zero(eltype(P
 # the null space of t m × 0 or 0 × n is the full space
 _missing_block!(::Union{typeof(qr_null!), typeof(lq_null!)}, ::Val{1}, c, N) = one!(N)
 
-# Once every input sector has been found in a nonempty output, only a larger
-# output can have extra sectors.
+# Both methods assume that the caller has already checked that each nonempty
+# output contains every input sector. Equal block counts then imply identical
+# sector sets, so only outputs with more blocks need to be scanned.
 function _missing_blocks!(f!::Fn, tblocks, iter, k::Val) where {Fn}
     length(iter) > length(tblocks) || return nothing
     for (c, b) in iter
@@ -120,7 +121,11 @@ end
 
 # a single output with a block in every sector of `t`, such as the eigenvalues or a projection:
 # loop over the blocks of `t` and look up the output block by sector
-@noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+function _factorize_blocks!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
+    _factorize_blocks_of_input!(f!, alg, tblocks, Nblocks)
+    return nothing
+end
+@noinline function _factorize_blocks_of_input!(f!::Fn, alg, tblocks, Nblocks) where {Fn}
     for (c, b) in tblocks
         Nblock = _required_block(f!, Nblocks, c)
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
