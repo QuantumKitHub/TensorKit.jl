@@ -272,3 +272,23 @@ for V in spacelist
     end
     TensorKit.empty_globalcaches!()
 end
+
+@testset "Index transformation coefficients" begin
+    V = SU2Space(0 => 1, 1 // 2 => 1)
+    W = V ⊗ V
+    p = ((1, 3), (2, 4))
+    A = randn(ComplexF32, W ← W)
+    P = permute(A, p)
+    C₀ = randn(ComplexF32, space(P))
+    for (α, β) in (
+            (TensorKit.One(), TensorKit.Zero()),
+            (0.5, -0.0),
+            (0.25, 0.5),
+            (1 + 0.25im, -0.5im),
+        )
+        C = copy(C₀')'
+        iszero(β) && fill!(parent(C), ComplexF32(NaN))
+        @test permute!(C, A, p, α, β) === C
+        @test C ≈ ComplexF32(α) * P + ComplexF32(β) * C₀
+    end
+end

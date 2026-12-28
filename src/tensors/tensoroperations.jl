@@ -400,8 +400,8 @@ end
 
 # `tdst = twist(permute(tsrc, p), twistmask)`, with the twist folded into the coefficients of the permutation
 function permute_twist!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, twistmask, backend, allocator)
-    tsrc′, p′, _, conjsrc = _unwrap_source(tsrc, p, nothing, false)
-    return _braid!(tdst, tsrc′, p′, conjsrc, allind(tsrc′), twistmask, One(), Zero(), backend, allocator)
+    tdst′, tsrc′, p′, _, conjsrc, α, β = unwrap_adjoints(tdst, tsrc, p, nothing, false, One(), Zero())
+    return _braid!(tdst′, tsrc′, p′, conjsrc, allind(tsrc′), twistmask, α, β, backend, allocator)
 end
 
 # fermionic contractions need a twist of the contracted legs of either `A` or `B`:
