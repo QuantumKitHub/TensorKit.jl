@@ -112,16 +112,12 @@ function trace_transform_kernel!(
         end
     else
         # see `add_transform_kernel!` for the workspace strategy
-        cp = TO.allocator_checkpoint!(allocator)
-        @timeit_debug GLOBAL_TIMER "alloc: buffers" buffers = [
-            TO.tensoralloc(storagetype(dst), bufsize, Val(true), allocator)
-                for _ in 1:min(length(transformer.data), ntasks)
-        ]
-        taskforeach(transformer.data, buffers) do (U, inds_dst, inds_src), buffer
-            _trace_transform_block!(dst, src, p, q, U, inds_dst, inds_src, buffer, α, β, backend, allocator)
+        nbuf = min(length(transformer.data), ntasks)
+        _with_temp_buffers(storagetype(dst), bufsize, nbuf, allocator) do buffers
+            taskforeach(transformer.data, buffers) do (U, inds_dst, inds_src), buffer
+                _trace_transform_block!(dst, src, p, q, U, inds_dst, inds_src, buffer, α, β, backend, allocator)
+            end
         end
-        foreach(Base.Fix2(TO.tensorfree!, allocator), buffers)
-        TO.allocator_reset!(allocator, cp)
     end
     return nothing
 end
