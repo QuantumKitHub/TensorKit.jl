@@ -42,3 +42,17 @@ end
     @test storagetype(t5) == Vector{Float64}
     tensorfree!(t2)
 end
+
+struct _FreeTrackAlloc
+    freed::Base.RefValue{Bool}
+end
+TensorOperations.tensorfree!(::AbstractArray, a::_FreeTrackAlloc) = (a.freed[] = true; nothing)
+
+@testset "tensorfree! on AdjointTensorMap" begin
+    freed = Ref(false)
+    t_def = tensoralloc(typeof(rand(ℂ^3 ← ℂ^2)), ℂ^3 ← ℂ^2, Val(true), TensorOperations.DefaultAllocator())
+    @test isnothing(tensorfree!(adjoint(t_def), _FreeTrackAlloc(freed)))
+    @test freed[]
+    t = tensoralloc(typeof(rand(ℂ^3 ← ℂ^2)), ℂ^3 ← ℂ^2, Val(true), TensorOperations.ManualAllocator())
+    @test isnothing(tensorfree!(adjoint(t), TensorOperations.ManualAllocator()))
+end

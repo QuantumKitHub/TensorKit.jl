@@ -19,6 +19,12 @@ function TO.tensorfree!(t::TensorMap, allocator = TO.DefaultAllocator())
     return nothing
 end
 
+# Only call `tensorfree!` on owned temporaries (the same contract as for `TensorMap`);
+# this forwards directly to freeing the underlying parent tensor.
+function TO.tensorfree!(t::AdjointTensorMap, allocator = TO.DefaultAllocator())
+    return TO.tensorfree!(parent(t), allocator)
+end
+
 TO.tensorscalar(t::AbstractTensorMap) = scalar(t)
 
 function _canonicalize(
