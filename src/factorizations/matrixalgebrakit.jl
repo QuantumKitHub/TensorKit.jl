@@ -40,40 +40,36 @@ end
 # Apart from the null spaces, every nonempty output must have a block in each input sector.
 # Passing an empty tensor, e.g. `Q` in `left_orth!` to only compute `R`, passes empty `0 × 0`
 # blocks to MatrixAlgebraKit, which checks that this is allowed. Where `t` has no block, it is
-# `m × 0` or `0 × n`. A unitary factor can be the identity there, and a positive
-# factor P = √(t' * t) or √(t * t') must be zero.
+# `m × 0` or `0 × n`, and an output may still have a block, which `_missing_block!` fills in.
 
-_fill_missing_block!(::Union{typeof(qr_full!), typeof(lq_full!)}, Q) = one!(Q)
-_fill_missing_block!(::Union{typeof(left_polar!), typeof(right_polar!)}, P) = fill!(P, zero(eltype(P)))
-
-# After every input sector has been found in a nonempty output, only a larger
-# output can have extra sectors.
-function _check_no_extra_blocks(f!, tblocks, iter, k)
-    length(iter) > length(tblocks) && _extra_block_error(f!, tblocks, iter, k)
-    return nothing
-end
-@noinline function _extra_block_error(f!, tblocks, iter, k)
-    c = first(c for c in keys(iter) if !hasblock(tblocks, c))
+# the block `b` of the `k`th output, for a sector in which `t` has no block
+function _missing_block!(f!, ::Val{k}, c, b) where {k}
     throw(ArgumentError(lazy"output $k of `$f!` has a block in sector $c, but its input has none"))
 end
+# t = Q * R with t m × 0: Q is any unitary m × m matrix
+_missing_block!(::typeof(qr_full!), ::Val{1}, c, Q) = one!(Q)
+# t = L * Q with t 0 × n: Q is any unitary n × n matrix
+_missing_block!(::typeof(lq_full!), ::Val{2}, c, Q) = one!(Q)
+# t = U * S * Vᴴ with t m × 0 or 0 × n: U or Vᴴ is any unitary matrix
+_missing_block!(::typeof(svd_full!), ::Union{Val{1}, Val{3}}, c, U) = one!(U)
+# t = W * P with t 0 × n, or t = P * Wᴴ with t m × 0: P = √(t' * t) or √(t * t') vanishes
+_missing_block!(::typeof(left_polar!), ::Val{2}, c, P) = fill!(P, zero(eltype(P)))
+_missing_block!(::typeof(right_polar!), ::Val{1}, c, P) = fill!(P, zero(eltype(P)))
+# the null space of t m × 0 or 0 × n is the full space
+_missing_block!(::Union{typeof(qr_null!), typeof(lq_null!)}, ::Val{1}, c, N) = one!(N)
 
-# Shared by the per-block and batched paths.
-function _finish_outputs!(f!, tblocks, Fblocks::Tuple)
-    for (k, iter) in enumerate(Fblocks)
-        _check_no_extra_blocks(f!, tblocks, iter, k)
+# Once every input sector has been found in a nonempty output, only a larger
+# output can have extra sectors.
+function _missing_blocks!(f!::Fn, tblocks, iter, k::Val) where {Fn}
+    length(iter) > length(tblocks) || return nothing
+    for (c, b) in iter
+        hasblock(tblocks, c) || _missing_block!(f!, k, c, b)
     end
     return nothing
 end
-
-# Only full SVD can have extra sectors in two different factors.
-function _finish_outputs!(::typeof(svd_full!), tblocks, Fblocks::Tuple)
-    U, S, Vᴴ = Fblocks
-    _check_no_extra_blocks(svd_full!, tblocks, S, 2)
-    for factor in (U, Vᴴ)
-        length(factor) > length(tblocks) || continue
-        for (c, b) in factor
-            hasblock(tblocks, c) || one!(b)
-        end
+function _missing_blocks!(f!::Fn, tblocks, Fblocks::Tuple{Vararg{Any, N}}) where {Fn, N}
+    map(Fblocks, ntuple(Val, Val(N))) do iter, k
+        return _missing_blocks!(f!, tblocks, iter, k)
     end
     return nothing
 end
@@ -95,33 +91,30 @@ end
         Fbs = map(iter -> _required_block(f!, iter, c), Fblocks)
         _factorize_block!(f!, alg, tblock, Fbs)
     end
-    _finish_outputs!(f!, tblocks, Fblocks)
+    _missing_blocks!(f!, tblocks, Fblocks)
     return nothing
 end
 
 # In full QR/LQ and polar decompositions, Q or P covers every sector that needs
 # work. If the caller omitted this factor, the input covers the remaining work.
-# Both identity and reverse restore the original order when applied twice.
-@noinline function _factorize_blocks_of_output!(
-        f!::Fn, alg, tblocks, Fblocks::Tuple{Any, Any}, order::Order
-    ) where {Fn, Order}
-    driver, other = order(Fblocks)
+@noinline function _factorize_blocks!(f!::Fn, alg, tblocks, Fblocks::Tuple{Any, Any}, ::Val{k}) where {Fn, k}
+    driver, other = Fblocks[k], Fblocks[3 - k]
     iszero(length(driver)) && return _factorize_blocks!(f!, alg, tblocks, Fblocks)
 
     nfound = 0
     for (c, b) in driver
         found, token = gettoken(tblocks, c)
         if !found
-            _fill_missing_block!(f!, b)
+            _missing_block!(f!, Val(k), c, b)
             continue
         end
         nfound += 1
         b′ = _required_block(f!, other, c)
-        _factorize_block!(f!, alg, gettokenvalue(tblocks, token), order((b, b′)))
+        Fbs = k == 1 ? (b, b′) : (b′, b)
+        _factorize_block!(f!, alg, gettokenvalue(tblocks, token), Fbs)
     end
     nfound == length(tblocks) || _missing_output_error(f!, tblocks, driver)
-    _, other_index = order((1, 2))
-    _check_no_extra_blocks(f!, tblocks, other, other_index)
+    _missing_blocks!(f!, tblocks, other, Val(3 - k))
     return nothing
 end
 
@@ -144,7 +137,7 @@ end
     for (c, Nblock) in Nblocks
         tfound, ttoken = gettoken(tblocks, c)
         if !tfound
-            one!(Nblock)
+            _missing_block!(f!, Val(1), c, Nblock)
             continue
         end
         @timeit_debug GLOBAL_TIMER "dense: MatrixAlgebraKit" begin
@@ -186,13 +179,10 @@ for f! in (:qr_compact!, :lq_compact!, :eig_full!, :eigh_full!)
     end
 end
 
-# Put Q or P first in the block loop.
-for (f!, order) in (
-        (:qr_full!, :identity), (:lq_full!, :reverse),
-        (:left_polar!, :reverse), (:right_polar!, :identity),
-    )
+# k is the position of Q or P in the output tuple.
+for (f!, k) in ((:qr_full!, 1), (:lq_full!, 2), (:left_polar!, 2), (:right_polar!, 1))
     @eval function MAK.$f!(t::AbstractTensorMap, F, alg::AbstractAlgorithm)
-        @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks_of_output!($f!, alg, blocks(t), map(blocks, F), $order)
+        @timeit_debug GLOBAL_TIMER $(string(f!)) _factorize_blocks!($f!, alg, blocks(t), map(blocks, F), Val($k))
         return F
     end
 end
@@ -209,7 +199,7 @@ for (f!, bf!) in ((:svd_compact!, :batched_svd_compact!), (:svd_full!, :batched_
                 As, Us, Ss, Vᴴs = _collect_blocks($f!, blocks(t), map(blocks, F)...)
                 isempty(As) ||
                     @timeit_debug GLOBAL_TIMER "batched: MatrixAlgebraKit" MAK.$bf!(As, (Us, Ss, Vᴴs), alg)
-                _finish_outputs!($f!, blocks(t), map(blocks, F))
+                _missing_blocks!($f!, blocks(t), map(blocks, F))
             else
                 _factorize_blocks!($f!, alg, blocks(t), map(blocks, F))
             end
