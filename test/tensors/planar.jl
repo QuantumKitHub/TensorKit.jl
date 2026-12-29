@@ -94,6 +94,15 @@ end
         pB = ((2, 4), (1, 3))
         pAB = ((3, 2, 1), (4, 5))
 
+        # Even a zero product must reject incompatible spaces before overwriting C.
+        C₀ = copy(C)
+        @test_throws SpaceMismatch planarcontract!(C, A, pA, B, pB, ((2, 3, 1), (4, 5)), 0, 0)
+        @test_throws SpaceMismatch planarcontract!(C, A, pA, B, ((4, 2), (1, 3)), pAB, 0, 0)
+        @test C == C₀
+
+        # The destination determines the split of the output indices.
+        @test planarcontract!(copy(C), A, pA, B, pB, ((3, 2, 1, 4, 5), ()), 0, 2) ≈ 2 * C
+
         @test force_planar(tensorcontract!(C, A, pA, false, B, pB, false, pAB, true, true)) ≈
             planarcontract!(C′, A′, pA, B′, pB, pAB, true, true)
 

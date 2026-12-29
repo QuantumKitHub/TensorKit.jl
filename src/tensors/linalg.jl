@@ -364,9 +364,6 @@ function LinearAlgebra.mul!(
             C = gettokenvalue(iterC, tokenC)
             if hasA && hasB
                 mul!(C, gettokenvalue(iterA, tokenA), gettokenvalue(iterB, tokenB), α, β)
-            elseif iszero(β)
-                # Overwrite even if C contains NaNs.
-                zerovector!(C)
             elseif !isone(β)
                 scale!(C, β)
             end

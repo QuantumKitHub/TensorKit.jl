@@ -737,3 +737,44 @@ end
         @test buffer.max_offset > 0
     end
 end
+
+@testset "Scaled contraction overwrites a permuted CUDA destination" begin
+    V = U1Space(-1 => 1, 0 => 2, 1 => 1)
+    p = ((1, 2), (3, 4))
+    q = ((1, 3), (2, 4))
+    # Exercise both the unique and generic fusion kernels.
+    for (S, TA, T, TC) in (
+            (V, Float64, Float64, Float64), (V, ComplexF64, ComplexF64, ComplexF64),
+            (V, Float32, Float64, Float64), (V, Float32, Float64, Float32),
+            (SU2Space(0 => 1, 1 // 2 => 1), Float64, Float64, Float64),
+        )
+        W = S ⊗ S
+        A, B = randn(TA, W ← W), randn(T, W ← W)
+        expected = 2 * permute(A * B, q)
+        dA, dB = adapt(CuArray, A), adapt(CuArray, B)
+        C = similar(dA, TC, space(expected))
+        # Exercise the permutation kernels independently of the contraction.
+        fill!(C.data, TC(NaN))
+        permute!(C, dA, q, T(2), -zero(T))
+        @test adapt(Array, C) ≈ 2 * permute(A, q)
+        permute!(C, dA, q, T(2), T(0.5))
+        @test adapt(Array, C) ≈ 3 * permute(A, q)
+
+        fill!(C.data, TC(NaN))
+        α = T(2)
+        @tensor C[i k; j l] = α * dA[i j; a b] * dB[a b; k l]
+        @test adapt(Array, C) ≈ expected
+
+        for β in (zero(T), -zero(T))
+            fill!(C.data, TC(NaN))
+            TO.tensorcontract!(C, dA, p, false, dB, p, false, q, T(2), β)
+            @test adapt(Array, C) ≈ expected
+        end
+
+        # A zero product coefficient must discard NaNs in the inputs as well.
+        fill!(dA.data, TA(NaN))
+        fill!(C.data, TC(NaN))
+        TO.tensorcontract!(C, dA, p, false, dB, p, false, q, zero(T), zero(T))
+        @test iszero(adapt(Array, C))
+    end
+end

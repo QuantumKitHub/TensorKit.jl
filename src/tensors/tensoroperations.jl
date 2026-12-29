@@ -118,6 +118,18 @@ end
     return nothing
 end
 
+# TODO: Use TO.standardize_scalartype once TensorOperations exports it.
+_standardize_scalartype(C, α::Number) = _standardize_scalartype(scalartype(C), α)
+_standardize_scalartype(::Type{T}, α::Number) where {T <: Number} = convert(T, α)
+_standardize_scalartype(::Type{T}, α::Real) where {T <: Complex} = convert(real(T), α)
+_standardize_scalartype(::Type, α::Number) = α
+
+# Use the BLAS output type for both real and complex coefficients, as in TensorOperations.
+function _standardize_blas_scalar(C, α)
+    T = scalartype(C)
+    return T <: BlasFloat && isconcretetype(T) ? convert(T, α) : _standardize_scalartype(T, α)
+end
+
 function TO.tensorcontract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
@@ -131,22 +143,24 @@ function TO.tensorcontract!(
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
+    α′ = _standardize_blas_scalar(C, α)
+    β′ = _standardize_blas_scalar(C, β)
     if conjA && conjB
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
         B′ = B'
         pB′ = adjointtensorindices(B, pB)
-        contract!(C, A′, pA′, B′, pB′, pAB′, α, β, backend, allocator)
+        contract!(C, A′, pA′, B′, pB′, pAB′, α′, β′, backend, allocator)
     elseif conjA
         A′ = A'
         pA′ = adjointtensorindices(A, pA)
-        contract!(C, A′, pA′, B, pB, pAB′, α, β, backend, allocator)
+        contract!(C, A′, pA′, B, pB, pAB′, α′, β′, backend, allocator)
     elseif conjB
         B′ = B'
         pB′ = adjointtensorindices(B, pB)
-        contract!(C, A, pA, B′, pB′, pAB′, α, β, backend, allocator)
+        contract!(C, A, pA, B′, pB′, pAB′, α′, β′, backend, allocator)
     else
-        contract!(C, A, pA, B, pB, pAB′, α, β, backend, allocator)
+        contract!(C, A, pA, B, pB, pAB′, α′, β′, backend, allocator)
     end
     return C
 end
@@ -392,8 +406,8 @@ end
 
 # `tdst = twist(permute(tsrc, p), twistmask)`, with the twist folded into the coefficients of the permutation
 function permute_twist!(tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, twistmask, backend, allocator)
-    tsrc′, p′, _, conjsrc = _unwrap_source(tsrc, p, nothing, false)
-    return _braid!(tdst, tsrc′, p′, conjsrc, allind(tsrc′), twistmask, One(), Zero(), backend, allocator)
+    tdst′, tsrc′, p′, _, conjsrc, α, β = unwrap_adjoints(tdst, tsrc, p, nothing, false, One(), Zero())
+    return _braid!(tdst′, tsrc′, p′, conjsrc, allind(tsrc′), twistmask, α, β, backend, allocator)
 end
 
 # fermionic contractions need a twist of the contracted legs of either `A` or `B`:
@@ -407,6 +421,22 @@ function contraction_twistmasks(A, pA, B, pB, copyA, copyB)
         (notwistA, (twists..., map(Returns(false), pB[2])...))
 end
 
+function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
+    TC = scalartype(C)
+    Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
+    mul!(Cnew, A, B, one(TC), zero(TC))
+    TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+    TO.tensorfree!(Cnew, allocator)
+    return C
+end
+
+# Share packing across contractions that differ only in the other operand.
+@noinline function _pack_blas_input(::Type{T}, A, pA, twistmask, backend, allocator) where {T}
+    tmp = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(T, A, pA, false, Val(true), allocator)
+    permute_twist!(tmp, A, pA, twistmask, backend, allocator)
+    return tmp
+end
+
 function blas_contract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple,
@@ -417,6 +447,14 @@ function blas_contract!(
     bstyle = BraidingStyle(sectortype(C))
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
+    if iszero(α)
+        # A permuted product is scaled only on writeback, where 0 * NaN would
+        # propagate NaNs from the inputs even when only β * C should contribute.
+        # The bosonic planar path normally relies on mul! to check the spaces.
+        @boundscheck spacecheck_contract(C, A, pA, false, B, pB, false, _canonicalize(pAB, C))
+        isone(β) || scale!(C, β)
+        return C
+    end
     TC = scalartype(C)
 
     # check which tensors have to be permuted/copied
@@ -428,42 +466,24 @@ function blas_contract!(
     copyB |= any(twistmaskB)
 
     cp = TO.allocator_checkpoint!(allocator)
-    # Bring A in the correct form for BLAS contraction
-    if copyA
-        Anew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, false, Val(true), allocator)
-        permute_twist!(Anew, A, pA, twistmaskA, backend, allocator)
-    else
-        Anew = permute(A, pA)
-    end
-    pAnew = (codomainind(Anew), domainind(Anew))
-
-    # Bring B in the correct form for BLAS contraction
-    if copyB
-        Bnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, false, Val(true), allocator)
-        permute_twist!(Bnew, B, pB, twistmaskB, backend, allocator)
-    else
-        Bnew = permute(B, pB)
-    end
-    pBnew = (codomainind(Bnew), domainind(Bnew))
-
-    # Bring C in the correct form for BLAS contraction
-    ipAB = TO.oindABinC(pAB, pAnew, pBnew)
-    copyC = !TO.isblasdestination(C, ipAB)
-
-    if copyC
-        Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
-        mul!(Cnew, Anew, Bnew)
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-        TO.tensorfree!(Cnew, allocator)
-    else
-        Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
-    end
-
-    copyA && TO.tensorfree!(Anew, allocator)
+    Anew = copyA ? _pack_blas_input(TC, A, pA, twistmaskA, backend, allocator) : permute(A, pA)
+    Bnew = copyB ? _pack_blas_input(TC, B, pB, twistmaskB, backend, allocator) : permute(B, pB)
+    _mul_with_output_permutation!(C, Anew, Bnew, pAB, α, β, backend, allocator)
     copyB && TO.tensorfree!(Bnew, allocator)
+    copyA && TO.tensorfree!(Anew, allocator)
     TO.allocator_reset!(allocator, cp)
+    return C
+end
 
+@noinline function _mul_with_output_permutation!(C, A, B, pAB, α, β, backend, allocator)
+    pA = (codomainind(A), domainind(A))
+    pB = (codomainind(B), domainind(B))
+    ipAB = TO.oindABinC(pAB, pA, pB)
+    if TO.isblasdestination(C, ipAB)
+        mul!(permute(C, ipAB), A, B, α, β)
+    else
+        _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
+    end
     return C
 end
 

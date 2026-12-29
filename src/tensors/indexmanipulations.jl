@@ -636,11 +636,14 @@ end
 
 Rewrite the operation `tdst = β * tdst + α * braid(conjsrc ? conj(tsrc) : tsrc, p, levels)` such that
 neither `tdst′` nor `tsrc′` is an `AdjointTensorMap`, by absorbing the adjoints into the conjugation
-flag, the permutation, the `levels` (which may be `nothing`) and the scalars.
+flag, the permutation, the `levels` (which may be `nothing`) and the scalars. Standardize the
+scalars so the transform kernels can share compiled code.
 """
 function unwrap_adjoints(tdst, tsrc, p::Index2Tuple, levels, conjsrc::Bool, α, β)
     tsrc′, p′, levels′, conjsrc′ = _unwrap_source(tsrc, p, levels, conjsrc)
     tdst′, p″, conjsrc″, α′, β′ = _unwrap_destination(tdst, p′, conjsrc′, α, β)
+    α′ = _standardize_scalartype(tdst′, α′)
+    β′ = _standardize_scalartype(tdst′, β′)
     return (tdst′, tsrc′, p″, levels′, conjsrc″, α′, β′)
 end
 

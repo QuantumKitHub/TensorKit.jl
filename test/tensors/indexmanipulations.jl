@@ -139,14 +139,18 @@ for V in spacelist
                 β = T <: Complex ? T(-0.7im) : T(-0.7)
                 for p in (((1, 2), (3, 4)), ((2, 3), (4, 1)), ((3,), (1, 2, 4)), ((), (4, 3, 2, 1)))
                     tdst = rand(T, permute(space(tref), p))
-                    ref = permute!(copy(tdst), tref, p, α, β)
+                    P = permute(tref, p)
+                    ref = α * P + β * tdst
                     # adjoint source
                     @test permute!(copy(tdst), t', p, α, β) ≈ ref
-                    @test @constinferred(permute!(copy(tdst), t', p)) ≈ permute(tref, p)
+                    @test @constinferred(permute!(copy(tdst), t', p)) ≈ P
                     # adjoint destination
                     D = copy(tdst')
                     permute!(D', tref, p, α, β)
                     @test D' ≈ ref
+                    fill!(D, T(NaN))
+                    @test permute!(D', tref, p, 0.5, -0.0) === D'
+                    @test D' ≈ 0.5 * P
                     # adjoint source and destination
                     D = copy(tdst')
                     permute!(D', t', p, α, β)
@@ -159,6 +163,12 @@ for V in spacelist
                 D = copy(tdst')
                 transpose!(D', t', p, α, β)
                 @test D' ≈ ref
+
+                # Real coefficients keep the destination precision even for complex tensors.
+                _, _, _, _, _, α′, β′ = @inferred TensorKit.unwrap_adjoints(
+                    D', tref, p, nothing, false, 0.5f0, -0.0f0
+                )
+                @test (α′, β′) === (0.5, -0.0)
 
                 # conjugation through TensorOperations
                 A = rand(T, W)
