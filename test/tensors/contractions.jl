@@ -245,9 +245,11 @@ end
     for a in ((1, 2), (2, 1)), b in ((2, 3), (3, 2))
         pA, pB = (a, (3,)), ((1,), b)
         D = permute(permute(A, pA) * permute(B, pB), pAB)
-        copy!(C, C₀)
-        tensorcontract!(C, A, pA, false, B, pB, false, pAB, 2, -1, backend, buffer)
-        @test C ≈ 2 * D - C₀
+        for allocator in (buffer, TensorOperations.ManualAllocator())
+            copy!(C, C₀)
+            tensorcontract!(C, A, pA, false, B, pB, false, pAB, 2, -1, backend, allocator)
+            @test C ≈ 2 * D - C₀
+        end
         @test allocator_checkpoint!(buffer) == cp
     end
 end
