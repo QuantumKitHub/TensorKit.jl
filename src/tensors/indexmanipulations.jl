@@ -559,8 +559,8 @@ end
 end
 # a conjugated source is transformed through its adjoint space, whose legs `p` is relabeled onto
 @noinline function spacecheck_transform(
-        f, Vdst::TensorMapSpace, Vsrc::TensorMapSpace, p::Index2Tuple, conjsrc::Bool
-    )
+        f::F, Vdst::TensorMapSpace, Vsrc::TensorMapSpace, p::Index2Tuple, conjsrc::Bool
+    ) where {F}
     Vsrc′, p′ = conjsrc ? (Vsrc', adjointtensorindices(Vsrc, p)) : (Vsrc, p)
     return spacecheck_transform(f, Vdst, Vsrc′, p′)
 end
