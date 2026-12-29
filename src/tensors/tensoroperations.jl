@@ -430,6 +430,13 @@ function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
     return C
 end
 
+# Share packing across contractions that differ only in the other operand.
+@noinline function _pack_blas_input(::Type{T}, A, pA, twistmask, backend, allocator) where {T}
+    tmp = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(T, A, pA, false, Val(true), allocator)
+    permute_twist!(tmp, A, pA, twistmask, backend, allocator)
+    return tmp
+end
+
 function blas_contract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple,
@@ -459,39 +466,39 @@ function blas_contract!(
     copyB |= any(twistmaskB)
 
     cp = TO.allocator_checkpoint!(allocator)
-    # Bring A in the correct form for BLAS contraction
+    # Keep the copy decision and ownership of the temporary in the same branch.
     if copyA
-        Anew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, false, Val(true), allocator)
-        permute_twist!(Anew, A, pA, twistmaskA, backend, allocator)
+        Anew = _pack_blas_input(TC, A, pA, twistmaskA, backend, allocator)
+        _blas_contract_B!(C, Anew, B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
+        TO.tensorfree!(Anew, allocator)
     else
-        Anew = permute(A, pA)
+        _blas_contract_B!(C, permute(A, pA), B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
     end
-    pAnew = (codomainind(Anew), domainind(Anew))
-
-    # Bring B in the correct form for BLAS contraction
-    if copyB
-        Bnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, false, Val(true), allocator)
-        permute_twist!(Bnew, B, pB, twistmaskB, backend, allocator)
-    else
-        Bnew = permute(B, pB)
-    end
-    pBnew = (codomainind(Bnew), domainind(Bnew))
-
-    # Bring C in the correct form for BLAS contraction
-    ipAB = TO.oindABinC(pAB, pAnew, pBnew)
-    copyC = !TO.isblasdestination(C, ipAB)
-
-    if copyC
-        _mul_permuted!(C, Anew, Bnew, ipAB, pAB, α, β, backend, allocator)
-    else
-        Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
-    end
-
-    copyA && TO.tensorfree!(Anew, allocator)
-    copyB && TO.tensorfree!(Bnew, allocator)
     TO.allocator_reset!(allocator, cp)
+    return C
+end
 
+function _blas_contract_B!(C, A, B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
+    if copyB
+        Bnew = _pack_blas_input(scalartype(C), B, pB, twistmaskB, backend, allocator)
+        _blas_contract_C!(C, A, Bnew, pAB, α, β, backend, allocator)
+        TO.tensorfree!(Bnew, allocator)
+    else
+        _blas_contract_C!(C, A, permute(B, pB), pAB, α, β, backend, allocator)
+    end
+    return C
+end
+
+# Once both inputs are ready, different source index partitions can share this step.
+@noinline function _blas_contract_C!(C, A, B, pAB, α, β, backend, allocator)
+    pA = (codomainind(A), domainind(A))
+    pB = (codomainind(B), domainind(B))
+    ipAB = TO.oindABinC(pAB, pA, pB)
+    if TO.isblasdestination(C, ipAB)
+        mul!(permute(C, ipAB), A, B, α, β)
+    else
+        _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
+    end
     return C
 end
 
