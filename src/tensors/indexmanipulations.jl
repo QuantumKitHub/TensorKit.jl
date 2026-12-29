@@ -717,6 +717,46 @@ get_num_transformer_threads(t::AbstractTensorMap) =
 
 # The kernel operates on the subblocks addressed by position, so that for `TensorMap`s this only
 # depends on `numind`, `eltype` and the transformer data, not on the sectortype.
+function _free_buffers!(buffers::Vector, hi::Int, lo::Int, allocator)
+    first_err = nothing
+    for i in hi:-1:lo
+        try
+            TO.tensorfree!(@inbounds(buffers[i]), allocator)
+        catch e
+            first_err === nothing && (first_err = e)
+        end
+    end
+    first_err === nothing || throw(first_err)
+    return nothing
+end
+
+function _with_temp_buffers(f, ::Type{S}, bufsize::Int, nbuf::Int, allocator) where {S}
+    nbuf <= 0 && return nothing
+    cp = TO.allocator_checkpoint!(allocator)
+    try
+        firstbuf = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc(S, bufsize, Val(true), allocator)
+        try
+            buffers = Vector{typeof(firstbuf)}(undef, nbuf)
+            @inbounds buffers[1] = firstbuf
+            nalloc = 1
+            try
+                for i in 2:nbuf
+                    @inbounds buffers[i] = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc(S, bufsize, Val(true), allocator)
+                    nalloc = i
+                end
+                f(buffers)
+            finally
+                _free_buffers!(buffers, nalloc, 2, allocator)
+            end
+        finally
+            TO.tensorfree!(firstbuf, allocator)
+        end
+    finally
+        TO.allocator_reset!(allocator, cp)
+    end
+    return nothing
+end
+
 const TransformSubblocks = Union{StridedSubblocks, SubblockIterator}
 function add_transform_kernel!(
         dst::TransformSubblocks, src::TransformSubblocks, p, conjsrc::Bool,
@@ -731,16 +771,12 @@ function add_transform_kernel!(
         # One max-sized workspace per task (a single one that is reused by all blocks when
         # serial), allocated on the calling thread before any task spawns, so that also
         # allocators that are not thread-safe can be used.
-        cp = TO.allocator_checkpoint!(allocator)
-        @timeit_debug GLOBAL_TIMER "alloc: buffers" buffers = [
-            TO.tensoralloc(storagetype(dst), bufsize, Val(true), allocator)
-                for _ in 1:min(length(transformer.data), ntasks)
-        ]
-        taskforeach(transformer.data, buffers) do (U, inds_dst, inds_src), buffer
-            _add_transform_block!(dst, src, p, conjsrc, U, inds_dst, inds_src, buffer, α, β, backend, allocator)
+        nbuf = min(length(transformer.data), ntasks)
+        _with_temp_buffers(storagetype(dst), bufsize, nbuf, allocator) do buffers
+            taskforeach(transformer.data, buffers) do (U, inds_dst, inds_src), buffer
+                _add_transform_block!(dst, src, p, conjsrc, U, inds_dst, inds_src, buffer, α, β, backend, allocator)
+            end
         end
-        foreach(Base.Fix2(TO.tensorfree!, allocator), buffers)
-        TO.allocator_reset!(allocator, cp)
     end
     return nothing
 end

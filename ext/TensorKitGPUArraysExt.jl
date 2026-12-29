@@ -820,19 +820,25 @@ function TensorKit.trace_transform_kernel!(
     device.nwork == 0 && return nothing
     kernel_backend = get_backend(dst)
     cp = TO.allocator_checkpoint!(allocator)
-    partials = TO.tensoralloc(similarstoragetype(src), device.npartials, Val(true), allocator)
-    if device.npartials > 0
-        partial_trace_kernel!(kernel_backend)(
-            partials, src, device.sources, device.partial_offsets, device.npartials;
-            ndrange = device.npartials
-        )
+    try
+        partials = TO.tensoralloc(similarstoragetype(src), device.npartials, Val(true), allocator)
+        try
+            if device.npartials > 0
+                partial_trace_kernel!(kernel_backend)(
+                    partials, src, device.sources, device.partial_offsets, device.npartials;
+                    ndrange = device.npartials
+                )
+            end
+            trace_recouple_kernel!(kernel_backend)(
+                dst, partials, device.blocks, device.work_offsets, device.coeffs, device.structs_dst,
+                device.sources, device.partial_offsets, α, β, device.nwork; ndrange = device.nwork
+            )
+        finally
+            TO.tensorfree!(partials, allocator)
+        end
+    finally
+        TO.allocator_reset!(allocator, cp)
     end
-    trace_recouple_kernel!(kernel_backend)(
-        dst, partials, device.blocks, device.work_offsets, device.coeffs, device.structs_dst,
-        device.sources, device.partial_offsets, α, β, device.nwork; ndrange = device.nwork
-    )
-    TO.tensorfree!(partials, allocator)
-    TO.allocator_reset!(allocator, cp)
     return nothing
 end
 
