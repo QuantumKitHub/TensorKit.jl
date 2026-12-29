@@ -466,31 +466,16 @@ function blas_contract!(
     copyB |= any(twistmaskB)
 
     cp = TO.allocator_checkpoint!(allocator)
-    # Keep the copy decision and ownership of the temporary in the same branch.
-    if copyA
-        Anew = _pack_blas_input(TC, A, pA, twistmaskA, backend, allocator)
-        _blas_contract_B!(C, Anew, B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
-        TO.tensorfree!(Anew, allocator)
-    else
-        _blas_contract_B!(C, permute(A, pA), B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
-    end
+    Anew = copyA ? _pack_blas_input(TC, A, pA, twistmaskA, backend, allocator) : permute(A, pA)
+    Bnew = copyB ? _pack_blas_input(TC, B, pB, twistmaskB, backend, allocator) : permute(B, pB)
+    _mul_with_output_permutation!(C, Anew, Bnew, pAB, α, β, backend, allocator)
+    copyB && TO.tensorfree!(Bnew, allocator)
+    copyA && TO.tensorfree!(Anew, allocator)
     TO.allocator_reset!(allocator, cp)
     return C
 end
 
-function _blas_contract_B!(C, A, B, pB, pAB, copyB, twistmaskB, α, β, backend, allocator)
-    if copyB
-        Bnew = _pack_blas_input(scalartype(C), B, pB, twistmaskB, backend, allocator)
-        _blas_contract_C!(C, A, Bnew, pAB, α, β, backend, allocator)
-        TO.tensorfree!(Bnew, allocator)
-    else
-        _blas_contract_C!(C, A, permute(B, pB), pAB, α, β, backend, allocator)
-    end
-    return C
-end
-
-# Once both inputs are ready, different source index partitions can share this step.
-@noinline function _blas_contract_C!(C, A, B, pAB, α, β, backend, allocator)
+@noinline function _mul_with_output_permutation!(C, A, B, pAB, α, β, backend, allocator)
     pA = (codomainind(A), domainind(A))
     pB = (codomainind(B), domainind(B))
     ipAB = TO.oindABinC(pAB, pA, pB)

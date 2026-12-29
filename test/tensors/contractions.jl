@@ -230,6 +230,28 @@ end
     end
 end
 
+@timedtestset "Contraction with adjoint inputs and a buffered output" begin
+    V = Z2Space(0 => 1, 1 => 2)
+    A = randn(ComplexF64, V ← V ⊗ V)'
+    B = randn(ComplexF64, V ⊗ V ← V)'
+    pAB = ((1, 3), (2, 4))
+    buffer = TensorOperations.BufferAllocator(; sizehint = 1 << 14)
+    backend = TensorOperations.DefaultBackend()
+    C₀ = randn(ComplexF64, V ⊗ V' ← V' ⊗ V)
+    C = tensoralloc(typeof(C₀), space(C₀), Val(true), buffer)
+    cp = allocator_checkpoint!(buffer)
+
+    # Swapping the free legs forces a copy of either input independently.
+    for a in ((1, 2), (2, 1)), b in ((2, 3), (3, 2))
+        pA, pB = (a, (3,)), ((1,), b)
+        D = permute(permute(A, pA) * permute(B, pB), pAB)
+        copy!(C, C₀)
+        tensorcontract!(C, A, pA, false, B, pB, false, pAB, 2, -1, backend, buffer)
+        @test C ≈ 2 * D - C₀
+        @test allocator_checkpoint!(buffer) == cp
+    end
+end
+
 @timedtestset "Deligne tensor product: test via conversion" begin
     using .TestSetup: Vtr, VRepℤ₂, VRepSU₂, VRepA4
     @testset for Vlist1 in (Vtr, VRepSU₂), Vlist2 in (VRepℤ₂, VRepA4)
