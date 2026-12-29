@@ -425,13 +425,7 @@ function _mul_permuted!(C, A, B, ipAB, pAB, α, β, backend, allocator)
     TC = scalartype(C)
     Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
     mul!(Cnew, A, B, one(TC), zero(TC))
-    # GPU permutation kernels multiply by β unconditionally. Pass a strong zero
-    # when overwriting C so old NaNs cannot propagate.
-    if !(storagetype(C) <: CPUStorage) && iszero(β)
-        TO.tensoradd!(C, Cnew, pAB, false, α, Zero(), backend, allocator)
-    else
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-    end
+    TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
     TO.tensorfree!(Cnew, allocator)
     return C
 end
@@ -447,6 +441,8 @@ function blas_contract!(
     bstyle isa SymmetricBraiding ||
         throw(SectorMismatch("only tensors with symmetric braiding rules can be contracted; try `@planar` instead"))
     if iszero(α)
+        # A permuted product is scaled only on writeback, where 0 * NaN would
+        # propagate NaNs from the inputs even when only β * C should contribute.
         # The bosonic planar path normally relies on mul! to check the spaces.
         @boundscheck spacecheck_contract(C, A, pA, false, B, pB, false, _canonicalize(pAB, C))
         isone(β) || scale!(C, β)

@@ -753,6 +753,13 @@ end
         expected = 2 * permute(A * B, q)
         dA, dB = adapt(CuArray, A), adapt(CuArray, B)
         C = similar(dA, TC, space(expected))
+        # Exercise the permutation kernels independently of the contraction.
+        fill!(C.data, TC(NaN))
+        permute!(C, dA, q, T(2), -zero(T))
+        @test adapt(Array, C) ≈ 2 * permute(A, q)
+        permute!(C, dA, q, T(2), T(0.5))
+        @test adapt(Array, C) ≈ 3 * permute(A, q)
+
         fill!(C.data, TC(NaN))
         α = T(2)
         @tensor C[i k; j l] = α * dA[i j; a b] * dB[a b; k l]
