@@ -428,41 +428,48 @@ function blas_contract!(
     copyB |= any(twistmaskB)
 
     cp = TO.allocator_checkpoint!(allocator)
-    # Bring A in the correct form for BLAS contraction
-    if copyA
-        Anew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, false, Val(true), allocator)
-        permute_twist!(Anew, A, pA, twistmaskA, backend, allocator)
-    else
-        Anew = permute(A, pA)
+    try
+        # Bring A in the correct form for BLAS contraction
+        Anew = copyA ?
+            (@timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, A, pA, false, Val(true), allocator)) :
+            permute(A, pA)
+        try
+            copyA && permute_twist!(Anew, A, pA, twistmaskA, backend, allocator)
+            pAnew = (codomainind(Anew), domainind(Anew))
+
+            # Bring B in the correct form for BLAS contraction
+            Bnew = copyB ?
+                (@timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, false, Val(true), allocator)) :
+                permute(B, pB)
+            try
+                copyB && permute_twist!(Bnew, B, pB, twistmaskB, backend, allocator)
+                pBnew = (codomainind(Bnew), domainind(Bnew))
+
+                # Bring C in the correct form for BLAS contraction
+                ipAB = TO.oindABinC(pAB, pAnew, pBnew)
+                copyC = !TO.isblasdestination(C, ipAB)
+
+                if copyC
+                    Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
+                    try
+                        mul!(Cnew, Anew, Bnew)
+                        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
+                    finally
+                        TO.tensorfree!(Cnew, allocator)
+                    end
+                else
+                    Cnew = permute(C, ipAB)
+                    mul!(Cnew, Anew, Bnew, α, β)
+                end
+            finally
+                copyB && TO.tensorfree!(Bnew, allocator)
+            end
+        finally
+            copyA && TO.tensorfree!(Anew, allocator)
+        end
+    finally
+        TO.allocator_reset!(allocator, cp)
     end
-    pAnew = (codomainind(Anew), domainind(Anew))
-
-    # Bring B in the correct form for BLAS contraction
-    if copyB
-        Bnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, B, pB, false, Val(true), allocator)
-        permute_twist!(Bnew, B, pB, twistmaskB, backend, allocator)
-    else
-        Bnew = permute(B, pB)
-    end
-    pBnew = (codomainind(Bnew), domainind(Bnew))
-
-    # Bring C in the correct form for BLAS contraction
-    ipAB = TO.oindABinC(pAB, pAnew, pBnew)
-    copyC = !TO.isblasdestination(C, ipAB)
-
-    if copyC
-        Cnew = @timeit_debug GLOBAL_TIMER "alloc: buffers" TO.tensoralloc_add(TC, C, ipAB, false, Val(true), allocator)
-        mul!(Cnew, Anew, Bnew)
-        TO.tensoradd!(C, Cnew, pAB, false, α, β, backend, allocator)
-        TO.tensorfree!(Cnew, allocator)
-    else
-        Cnew = permute(C, ipAB)
-        mul!(Cnew, Anew, Bnew, α, β)
-    end
-
-    copyA && TO.tensorfree!(Anew, allocator)
-    copyB && TO.tensorfree!(Bnew, allocator)
-    TO.allocator_reset!(allocator, cp)
 
     return C
 end
