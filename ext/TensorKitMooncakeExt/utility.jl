@@ -5,6 +5,15 @@ _needs_tangent(::Type{T}) where {T <: Number} =
 pullback_dα(α, ΔC, A) = _needs_tangent(α) ? TK._pullback_dα(α, ΔC, A) : NoRData()
 pullback_dβ(β, ΔC, C) = _needs_tangent(β) ? TK._pullback_dβ(β, ΔC, C) : NoRData()
 
+# add the blocks of `Δtdst` to those of `Δtsrc`, which has the same blocks but another space
+function _add_blocks!(Δtsrc::AbstractTensorMap, Δtdst::AbstractTensorMap)
+    TK.foreachblock(blocks(Δtsrc), blocks(Δtdst)) do _, (bsrc, bdst)
+        add!(bsrc, bdst)
+        return nothing
+    end
+    return Δtsrc
+end
+
 # Ignore derivatives
 # ------------------
 

@@ -6,10 +6,7 @@ function (::ProjectTo{T1})(x::T2) where {
     }
     T1 === T2 && return x
     y = similar(x, scalartype(T1))
-    for (c, b) in blocks(y)
-        p = ProjectTo(b)
-        b .= p(block(x, c))
-    end
+    _project_blocks!(y, x)
     return y
 end
 
@@ -18,9 +15,15 @@ function (::ProjectTo{DiagonalTensorMap{T, S, A}})(x::AbstractTensorMap) where {
     V = space(x, 1)
     space(x) == (V ← V) || throw(SpaceMismatch())
     y = DiagonalTensorMap{T, S, A}(undef, V)
-    for (c, b) in blocks(y)
-        p = ProjectTo(b)
-        b .= p(block(x, c))
+    _project_blocks!(y, x)
+    return y
+end
+
+# project the blocks of `x` onto those of `y`, which has the same blocks
+function _project_blocks!(y::AbstractTensorMap, x::AbstractTensorMap)
+    foreachblock(blocks(y), blocks(x)) do _, (by, bx)
+        by .= ProjectTo(by)(bx)
+        return nothing
     end
     return y
 end

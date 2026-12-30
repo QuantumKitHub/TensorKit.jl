@@ -89,8 +89,9 @@ function Mooncake.rrule!!(::CoDual{typeof(tr)}, A_ΔA::CoDual{<:AbstractTensorMa
     trace = tr(A)
 
     function tr_pullback(Δtrace)
-        for (_, b) in blocks(ΔA)
+        TK.foreachblock(blocks(ΔA)) do _, (b,)
             TensorKit.diagview(b) .+= Δtrace
+            return nothing
         end
         return NoRData(), NoRData()
     end

@@ -320,9 +320,7 @@ for insertunit in (:insertleftunit, :insertrightunit)
 
             function $insertunit_pullback(::NoRData)
                 if isnothing(tsrc_cache)
-                    for (c, b) in blocks(Δtdst)
-                        add!(block(Δtsrc, c), b)
-                    end
+                    _add_blocks!(Δtsrc, Δtdst)
                 else
                     copy!(tsrc, tsrc_cache)
                     # note: since data is already shared, don't have to do anything here!
@@ -359,9 +357,7 @@ for insertunit in (:insertleftunit, :insertrightunit)
 
             function $insertunit_pullback(::NoRData)
                 if isnothing(tsrc_cache)
-                    for (c, b) in blocks(Δtdst)
-                        add!(block(Δtsrc, c), b)
-                    end
+                    _add_blocks!(Δtsrc, Δtdst)
                 else
                     copy!(tsrc, tsrc_cache)
                     # note: since data is already shared, don't have to do anything here!
@@ -401,9 +397,7 @@ function Mooncake.rrule!!(::CoDual{typeof(removeunit)}, tsrc_Δtsrc::CoDual{<:Ab
 
     function removeunit_pullback(::NoRData)
         if isnothing(tsrc_cache)
-            for (c, b) in blocks(Δtdst)
-                add!(block(Δtsrc, c), b)
-            end
+            _add_blocks!(Δtsrc, Δtdst)
         else
             copy!(tsrc, tsrc_cache)
             # note: since data is already shared, don't have to do anything here!
@@ -440,9 +434,7 @@ function Mooncake.rrule!!(
 
     function removeunit_pullback(::NoRData)
         if isnothing(tsrc_cache)
-            for (c, b) in blocks(Δtdst)
-                add!(block(Δtsrc, c), b)
-            end
+            _add_blocks!(Δtsrc, Δtdst)
         else
             copy!(tsrc, tsrc_cache)
             # note: since data is already shared, don't have to do anything here!

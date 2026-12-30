@@ -232,36 +232,6 @@ function _gettokenvalues(c::Sector, iters::Tuple, tokens::Tuple)
     end
 end
 
-# TODO: implement scheduler
-"""
-    foreachblock(f, ts::AbstractTensorMap...; [scheduler])
-
-Apply `f` to each block of `t` and the corresponding blocks of `ts`.
-Optionally, `scheduler` can be used to parallelize the computation.
-This function is equivalent to the following loop:
-
-```julia
-for c in union(blocksectors.(ts)...)
-    bs = map(t -> block(t, c), ts)
-    f(c, bs)
-end
-```
-"""
-function foreachblock(f, t, ts::Vararg{Any, N}; scheduler = nothing) where {N}
-    tensors = (t, ts...)
-    allsectors = union(map(blocksectors, tensors)...)
-    foreach(allsectors) do c
-        return f(c, map(x -> block(x, c), tensors))
-    end
-    return nothing
-end
-function foreachblock(f, t; scheduler = nothing)
-    foreach(blocks(t)) do (c, b)
-        return f(c, (b,))
-    end
-    return nothing
-end
-
 function show_blocks(io, mime::MIME"text/plain", iter; maytruncate::Bool = true)
     if maytruncate && get(io, :limit, false)
         numlinesleft, numcols = get(io, :displaysize, displaysize(io))::Tuple{Int, Int}

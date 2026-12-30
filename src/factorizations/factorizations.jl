@@ -6,7 +6,7 @@ module Factorizations
 export copy_oftype, factorisation_scalartype, one!, truncspace
 
 using ..TensorKit
-using ..TensorKit: AdjointTensorMap, DictGradedSpace, SectorDict, SectorVector,
+using ..TensorKit: AbstractBlockIterator, AdjointTensorMap, DictGradedSpace, SectorDict, SectorVector,
     TupleGradedSpace,
     blocktype, foreachblock, foreachsector, hasblock, one!, _emptyblock,
     similar_diagonal, similarstoragetype

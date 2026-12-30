@@ -21,8 +21,9 @@ function ChainRulesCore.rrule(::Type{TensorMap{T}}, data::DenseVector, V::Tensor
     P = ProjectTo(data)
     function TensorMap_pullback(Δt_)
         Δt = copy(unthunk(Δt_))
-        for (c, b) in blocks(Δt)
+        foreachblock(blocks(Δt)) do c, (b,)
             scale!(b, dim(c))
+            return nothing
         end
         ∂data = P(Δt.data)
         return NoTangent(), ∂data, NoTangent()
@@ -36,8 +37,9 @@ function ChainRulesCore.rrule(::Type{<:DiagonalTensorMap}, data::DenseVector, ar
     function DiagonalTensorMap_pullback(Δt_)
         # unclear if we're allowed to modify/take ownership of the input
         Δt = copy(unthunk(Δt_))
-        for (c, b) in blocks(Δt)
+        foreachblock(blocks(Δt)) do c, (b,)
             scale!(b, dim(c))
+            return nothing
         end
         ∂data = P(Δt.data)
         return NoTangent(), ∂data, NoTangent()
@@ -49,8 +51,9 @@ function ChainRulesCore.rrule(::Type{DiagonalTensorMap}, t::AbstractTensorMap)
     d = DiagonalTensorMap(t)
     function DiagonalTensorMap_pullback(Δd_)
         Δt = similar(t) # no projector needed
-        for (c, b) in blocks(unthunk(Δd_))
-            copy!(block(Δt, c), Diagonal(b))
+        foreachblock(blocks(Δt), blocks(unthunk(Δd_))) do _, (b, bd)
+            copy!(b, Diagonal(bd))
+            return nothing
         end
         return NoTangent(), Δt
     end
@@ -69,8 +72,9 @@ function ChainRulesCore.rrule(::typeof(Base.getproperty), t::TensorMap, prop::Sy
         function getdata_pullback(Δdata)
             # unclear if we're allowed to modify/take ownership of the input
             t′ = typeof(t)(copy(unthunk(Δdata)), t.space)
-            for (c, b) in blocks(t′)
+            foreachblock(blocks(t′)) do c, (b,)
                 scale!(b, inv(dim(c)))
+                return nothing
             end
             return NoTangent(), t′, NoTangent()
         end
@@ -87,8 +91,9 @@ function ChainRulesCore.rrule(::typeof(Base.getproperty), t::DiagonalTensorMap, 
         function getdata_pullback(Δdata)
             # unclear if we're allowed to modify/take ownership of the input
             t′ = typeof(t)(copy(unthunk(Δdata)), t.domain)
-            for (c, b) in blocks(t′)
+            foreachblock(blocks(t′)) do c, (b,)
                 scale!(b, inv(dim(c)))
+                return nothing
             end
             return NoTangent(), t′, NoTangent()
         end
