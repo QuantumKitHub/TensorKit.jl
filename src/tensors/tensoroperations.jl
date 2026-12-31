@@ -118,6 +118,19 @@ end
     return nothing
 end
 
+# `@tensor` passes the conjugation flags as `Val(true)` or `Val(false)`, so the combination is
+# selected by dispatch. Restricted to `TensorMap` destinations, so that `Bool` methods for other
+# tensor types (reached through the generic `Val` method of TensorOperations) still apply.
+function TO.tensorcontract!(
+        C::TensorMap,
+        A::AbstractTensorMap, pA::Index2Tuple, conjA::Val{cA},
+        B::AbstractTensorMap, pB::Index2Tuple, conjB::Val{cB},
+        pAB::Index2Tuple, α::Number, β::Number,
+        backend, allocator
+    ) where {cA, cB}
+    return _tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
+end
+# `Bool` flags: branch statically, as before; only `Val` callers get a single combination
 function TO.tensorcontract!(
         C::AbstractTensorMap,
         A::AbstractTensorMap, pA::Index2Tuple, conjA::Bool,
@@ -125,29 +138,34 @@ function TO.tensorcontract!(
         pAB::Index2Tuple, α::Number, β::Number,
         backend, allocator
     )
+    if conjA
+        if conjB
+            _tensorcontract!(C, A, pA, Val(true), B, pB, Val(true), pAB, α, β, backend, allocator)
+        else
+            _tensorcontract!(C, A, pA, Val(true), B, pB, Val(false), pAB, α, β, backend, allocator)
+        end
+    else
+        if conjB
+            _tensorcontract!(C, A, pA, Val(false), B, pB, Val(true), pAB, α, β, backend, allocator)
+        else
+            _tensorcontract!(C, A, pA, Val(false), B, pB, Val(false), pAB, α, β, backend, allocator)
+        end
+    end
+    return C
+end
+
+function _tensorcontract!(
+        C, A, pA, ::Val{conjA}, B, pB, ::Val{conjB}, pAB, α, β, backend, allocator
+    ) where {conjA, conjB}
     pAB′ = _canonicalize(pAB, C)
     @boundscheck spacecheck_contract(C, A, pA, conjA, B, pB, conjB, pAB′)
     if all(has_array_view, (C, A, B))
         TO.tensorcontract!(C[], A[], pA, conjA, B[], pB, conjB, pAB′, α, β, backend, allocator)
         return C
     end
-    if conjA && conjB
-        A′ = A'
-        pA′ = adjointtensorindices(A, pA)
-        B′ = B'
-        pB′ = adjointtensorindices(B, pB)
-        contract!(C, A′, pA′, B′, pB′, pAB′, α, β, backend, allocator)
-    elseif conjA
-        A′ = A'
-        pA′ = adjointtensorindices(A, pA)
-        contract!(C, A′, pA′, B, pB, pAB′, α, β, backend, allocator)
-    elseif conjB
-        B′ = B'
-        pB′ = adjointtensorindices(B, pB)
-        contract!(C, A, pA, B′, pB′, pAB′, α, β, backend, allocator)
-    else
-        contract!(C, A, pA, B, pB, pAB′, α, β, backend, allocator)
-    end
+    A′, pA′ = conjA ? (A', adjointtensorindices(A, pA)) : (A, pA)
+    B′, pB′ = conjB ? (B', adjointtensorindices(B, pB)) : (B, pB)
+    contract!(C, A′, pA′, B′, pB′, pAB′, α, β, backend, allocator)
     return C
 end
 

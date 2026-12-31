@@ -54,6 +54,10 @@ end
 # TODO: replace _planarmethod with planarmethod in everything below
 const _PLANAR_OPERATIONS = (:planaradd!, :planartrace!, :planarcontract!)
 
+# conjugation flag as emitted by `TO.instantiate`: a `Bool` or a `Val`
+_conjflag(flag::Bool) = flag
+_conjflag(::Val{flag}) where {flag} = flag
+
 # `TO.instantiate` emits these with the same argument layout, i.e. with the index tuples of
 # the contraction at positions 3 (`A`), 4 (`pA`), 6 (`B`), 7 (`pB`) and 9 (`pAB`)
 const _CONTRACTION_INSTANTIATIONS = (:tensorcontract!, :tensoralloc_contract)
@@ -68,8 +72,8 @@ function _insert_planar_operations(ex)
                 map(_insert_planar_operations, ex.args[2:end])...
             )
         elseif ex.args[1] == GlobalRef(TensorOperations, :tensorcontract!)
-            conjB = popat!(ex.args, 8)
-            conjA = popat!(ex.args, 5)
+            conjB = _conjflag(popat!(ex.args, 8))
+            conjA = _conjflag(popat!(ex.args, 5))
             @assert !conjA && !conjB "conj flags should be disabled ($conjA), ($conjB)"
             return Expr(
                 ex.head, GlobalRef(TensorKit, Symbol(:planarcontract!)),
