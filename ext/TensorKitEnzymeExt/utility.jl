@@ -43,7 +43,7 @@ function EnzymeRules.augmented_primal(
     else
         nothing
     end
-    return EnzymeRules.AugmentedReturn(ret, dret, nothing)
+    return EnzymeRules.augmented_rule_return_type(config, RT)(ret, dret, nothing)
 end
 
 function EnzymeRules.reverse(
@@ -72,7 +72,7 @@ function EnzymeRules.augmented_primal(
     else
         nothing
     end
-    return EnzymeRules.AugmentedReturn(ret, dret, dret)
+    return EnzymeRules.augmented_rule_return_type(config, RT)(ret, dret, dret)
 end
 
 function EnzymeRules.reverse(
