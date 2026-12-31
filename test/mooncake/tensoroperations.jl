@@ -105,3 +105,23 @@ eltypes = (Float64, ComplexF64)
         end
     end
 end
+
+@timedtestset "Mooncake - tensortrace! (conjA=true)" begin
+    atol = default_tol(ComplexF64)
+    rtol = default_tol(ComplexF64)
+    backend = TensorOperations.DefaultBackend()
+    allocator = TensorOperations.DefaultAllocator()
+    for (V1, V2, V3) in (
+            (ℂ^2, ℂ^2, ℂ^3),
+            (U1Space(0 => 1, 1 => 1), U1Space(0 => 1, -1 => 1), U1Space(0 => 1, 1 => 1)),
+        )
+        A = randn(ComplexF64, V1 ⊗ V2 ← V3 ⊗ V2)
+        p, q = ((1,), (3,)), ((2,), (4,))
+        α, β = randn(ComplexF64), randn(ComplexF64)
+        C = randn!(TensorOperations.tensoralloc_add(ComplexF64, A, p, true, Val(false)))
+        Mooncake.TestUtils.test_rule(
+            rng, TensorOperations.tensortrace!, C, A, p, q, true, α, β, backend, allocator;
+            atol, rtol, is_primitive = false,
+        )
+    end
+end

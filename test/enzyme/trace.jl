@@ -108,4 +108,35 @@ TAs = is_ci ? (Duplicated,) : (Const, Duplicated)
             end
         end
     end
+
+    @timedtestset "tensortrace! (conjA=true)" begin
+        atol = default_tol(ComplexF64)
+        rtol = default_tol(ComplexF64)
+        ba = ((TensorOperations.DefaultBackend(), Const), (TensorOperations.DefaultAllocator(), Const))
+        for (V1, V2, V3) in (
+                (ℂ^2, ℂ^2, ℂ^3),
+                (U1Space(0 => 1, 1 => 1), U1Space(0 => 1, -1 => 1), U1Space(0 => 1, 1 => 1)),
+            )
+            A = randn(ComplexF64, V1 ⊗ V2 ← V3 ⊗ V2)
+            p, q = ((1,), (3,)), ((2,), (4,))
+            α, β = randn(ComplexF64), randn(ComplexF64)
+            C = randn!(TensorOperations.tensoralloc_add(ComplexF64, A, p, true, Val(false)))
+            EnzymeTestUtils.test_reverse(
+                TensorOperations.tensortrace!, Duplicated,
+                (copy(C), Duplicated), (A, Duplicated),
+                (p, Const), (q, Const), (true, Const),
+                (α, Active), (β, Active), ba...;
+                atol, rtol,
+                testset_name = "tensortrace! conjA=true reverse $(TensorKit.type_repr(sectortype(V1)))",
+            )
+            EnzymeTestUtils.test_forward(
+                TensorOperations.tensortrace!, Duplicated,
+                (copy(C), Duplicated), (A, Duplicated),
+                (p, Const), (q, Const), (true, Const),
+                (α, Duplicated), (β, Duplicated), ba...;
+                atol, rtol,
+                testset_name = "tensortrace! conjA=true forward $(TensorKit.type_repr(sectortype(V1)))",
+            )
+        end
+    end
 end
