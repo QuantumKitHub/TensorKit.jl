@@ -14,9 +14,19 @@ function TO.tensoralloc(
     return TT′(data, structure)
 end
 
+function TO.tensoralloc(
+        ::Type{TT}, structure::TensorMapSpace, istemp::Val, allocator = TO.DefaultAllocator()
+    ) where {TT <: AdjointTensorMap}
+    return AdjointTensorMap(TO.tensoralloc(parenttype(TT), adjoint(structure), istemp, allocator))
+end
+
 function TO.tensorfree!(t::TensorMap, allocator = TO.DefaultAllocator())
     TO.tensorfree!(t.data, allocator)
     return nothing
+end
+
+function TO.tensorfree!(t::AdjointTensorMap, allocator = TO.DefaultAllocator())
+    return TO.tensorfree!(parent(t), allocator)
 end
 
 TO.tensorscalar(t::AbstractTensorMap) = scalar(t)

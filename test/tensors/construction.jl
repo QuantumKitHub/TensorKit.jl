@@ -1,6 +1,24 @@
 using Test, TestExtras
 using TensorKit
 using TensorKit: type_repr
+using TensorOperations
+
+struct _TrackFreeAlloc
+    allocated::Vector{Any}
+    freed::Vector{Any}
+end
+_TrackFreeAlloc() = _TrackFreeAlloc(Any[], Any[])
+function TensorOperations.tensoralloc(
+        ::Type{A}, dims, istemp::Val, a::_TrackFreeAlloc
+    ) where {A <: AbstractArray}
+    buf = TensorOperations.tensoralloc(A, dims, istemp, TensorOperations.DefaultAllocator())
+    push!(a.allocated, buf)
+    return buf
+end
+function TensorOperations.tensorfree!(buf::AbstractArray, a::_TrackFreeAlloc)
+    push!(a.freed, buf)
+    return nothing
+end
 
 
 spacelist = default_spacelist(fast_tests)
@@ -134,8 +152,49 @@ for V in spacelist
             @test Base.promote_typeof(t, tc) == typeof(tc)
             @test Base.promote_typeof(tc, t) == typeof(tc + t)
         end
+        @timedtestset "tensoralloc on AdjointTensorMap" begin
+            W = V1 ⊗ V2 ← (V3 ⊗ V4 ⊗ V5)'
+            t = randn(ComplexF64, W')
+            ta = @constinferred TensorOperations.tensoralloc(
+                typeof(t'), W, Val(false), TensorOperations.DefaultAllocator()
+            )
+            @test ta isa TensorKit.AdjointTensorMap
+            @test typeof(ta) == typeof(t')
+            @test space(ta) == W
+            ta_def = @constinferred TensorOperations.tensoralloc(typeof(t'), space(t'), Val(true))
+            @test ta_def isa TensorKit.AdjointTensorMap
+            @test space(ta_def) == W
+            ta_tmp = @constinferred TensorOperations.tensoralloc(
+                typeof(t'), space(t'), Val(true), TensorOperations.ManualAllocator()
+            )
+            @test ta_tmp isa TensorKit.AdjointTensorMap
+            @test space(ta_tmp) == W
+            @test isnothing(TensorOperations.tensorfree!(ta_tmp, TensorOperations.ManualAllocator()))
+            alloc = _TrackFreeAlloc()
+            ta_track = TensorOperations.tensoralloc(typeof(t'), W, Val(true), alloc)
+            @test ta_track isa TensorKit.AdjointTensorMap
+            @test length(alloc.allocated) == 1 && isempty(alloc.freed)
+            @test alloc.allocated[1] === parent(ta_track).data
+            @test isnothing(TensorOperations.tensorfree!(ta_track, alloc))
+            @test length(alloc.freed) == 1 && alloc.freed[1] === parent(ta_track).data
+        end
     end
     TensorKit.empty_globalcaches!()
+end
+
+@timedtestset "tensoralloc on AdjointTensorMap wrapping DiagonalTensorMap" begin
+    W = ℂ^2 ← ℂ^2
+    d = DiagonalTensorMap(randn(ComplexF64, 2), ℂ^2)
+    TT = typeof(TensorKit.AdjointTensorMap(d))
+    alloc = _TrackFreeAlloc()
+    ta = @constinferred TensorOperations.tensoralloc(TT, W, Val(true), alloc)
+    @test ta isa TensorKit.AdjointTensorMap
+    @test typeof(ta) == TT
+    @test space(ta) == W
+    @test length(alloc.allocated) == 1 && isempty(alloc.freed)
+    @test alloc.allocated[1] === parent(ta).data
+    @test isnothing(TensorOperations.tensorfree!(ta, alloc))
+    @test length(alloc.freed) == 1 && alloc.freed[1] === parent(ta).data
 end
 
 @timedtestset "show tensors" begin
