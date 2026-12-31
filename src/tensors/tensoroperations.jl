@@ -200,20 +200,20 @@ TO.tensorcost(t::AbstractTensorMap, i::Int) = dim(space(t, i))
 Return the updated `tdst`, which is the result of adding `α * tsrc` to `tdst` after permuting
 the indices of `tsrc` according to `(p₁, p₂)` and furthermore tracing the indices in `q₁` and `q₂`.
 """
-# Invariant: `(p, q)` index `space(tsrc)` on entry and `conjsrc ? space(tsrc′)' : space(tsrc′)` on return.
+# Invariant: `(p, q)` index `space(tsrc)` on entry and `Vsrc == (conjsrc ? space(tsrc′)' : space(tsrc′))` on return.
 @inline function _unwrap_trace_adjoints(
         tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, q::Index2Tuple,
         α, β
     )
     conjsrc = tsrc isa AdjointTensorMap
     tsrc = conjsrc ? parent(tsrc) : tsrc
+    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
     if tdst isa AdjointTensorMap
-        Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
         p = adjointtensorindices(Vsrc, (p[2], p[1]))
         q = adjointtensorindices(Vsrc, (q[2], q[1]))
-        return (parent(tdst), tsrc, p, q, !conjsrc, conj(α), conj(β))
+        return (parent(tdst), tsrc, Vsrc', p, q, !conjsrc, conj(α), conj(β))
     else
-        return (tdst, tsrc, p, q, conjsrc, α, β)
+        return (tdst, tsrc, Vsrc, p, q, conjsrc, α, β)
     end
 end
 
@@ -222,15 +222,16 @@ function trace_permute!(
         tsrc::AbstractTensorMap, (p₁, p₂)::Index2Tuple, (q₁, q₂)::Index2Tuple,
         α::Number, β::Number, backend = TO.DefaultBackend()
     )
-    tdst′, tsrc′, p′, q′, conjsrc, α′, β′ =
+    tdst′, tsrc′, Vsrc, p′, q′, conjsrc, α′, β′ =
         _unwrap_trace_adjoints(tdst, tsrc, (p₁, p₂), (q₁, q₂), α, β)
-    _trace_permute_impl!(tdst′, tsrc′, p′, q′, conjsrc, α′, β′, backend)
+    _trace_permute_impl!(tdst′, tsrc′, Vsrc, p′, q′, conjsrc, α′, β′, backend)
     return tdst
 end
 
 function _trace_permute_impl!(
         tdst::AbstractTensorMap,
-        tsrc::AbstractTensorMap, (p₁, p₂)::Index2Tuple, (q₁, q₂)::Index2Tuple,
+        tsrc::AbstractTensorMap, Vsrc::TensorMapSpace,
+        (p₁, p₂)::Index2Tuple, (q₁, q₂)::Index2Tuple,
         conjsrc::Bool, α::Number, β::Number, backend
     )
     # some input checks
@@ -242,7 +243,6 @@ function _trace_permute_impl!(
     (N₃ = length(q₁)) == length(q₂) ||
         throw(IndexError("number of trace indices does not match"))
 
-    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
     @boundscheck begin
         space(tdst) == select(Vsrc, (p₁, p₂)) ||
             throw(SpaceMismatch("trace: tsrc = $(codomain(Vsrc))←$(domain(Vsrc)),
@@ -259,7 +259,7 @@ function _trace_permute_impl!(
                 ((p₁, p₂), (q₁, q₂))
             TO.tensortrace!(tdst[], tsrc[], p_arr, q_arr, conjsrc, α, β, backend)
         else
-            _trace_permute!(FusionStyle(I), tdst, tsrc, (p₁, p₂), (q₁, q₂), conjsrc, α, β, backend)
+            _trace_permute!(FusionStyle(I), tdst, tsrc, Vsrc, (p₁, p₂), (q₁, q₂), conjsrc, α, β, backend)
         end
     end
 
@@ -268,12 +268,11 @@ end
 
 function _trace_permute!(
         ::UniqueFusion, tdst::AbstractTensorMap, tsrc::AbstractTensorMap,
-        (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
+        Vsrc::TensorMapSpace, (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
     )
     scale!(tdst, β)
     r₁, r₂ = (p₁..., q₁...), (p₂..., q₂...)
     N₁, N₂ = length(p₁), length(p₂)
-    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
     p′, q′ = conjsrc ?
         (adjointtensorindices(Vsrc, (p₁, p₂)), adjointtensorindices(Vsrc, (q₁, q₂))) :
         ((p₁, p₂), (q₁, q₂))
@@ -300,12 +299,11 @@ end
 
 function _trace_permute!(
         ::FusionStyle, tdst::AbstractTensorMap, tsrc::AbstractTensorMap,
-        (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
+        Vsrc::TensorMapSpace, (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
     )
     scale!(tdst, β)
     r₁, r₂ = (p₁..., q₁...), (p₂..., q₂...)
     N₁, N₂ = length(p₁), length(p₂)
-    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
     p′, q′ = conjsrc ?
         (adjointtensorindices(Vsrc, (p₁, p₂)), adjointtensorindices(Vsrc, (q₁, q₂))) :
         ((p₁, p₂), (q₁, q₂))
