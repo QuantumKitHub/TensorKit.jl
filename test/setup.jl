@@ -6,7 +6,7 @@ export smallset, randsector, hasfusiontensor, force_planar
 export random_fusion
 export sectorlist, fast_sectorlist
 # export dim_isapprox
-export default_spacelist, factorization_spacelist, ad_spacelist
+export full_spacelist, default_spacelist, factorization_spacelist, ad_spacelist
 export VIBM, VIBMRepA4
 export test_ad_rrule
 export _isunitary, _isone, _inorder
@@ -368,19 +368,11 @@ VIBMRepA4 = (
     Vect[IsingBimodule ⊠ A4Irrep]((C0, 2) => 3, (C1, 3) => 2),
 )
 
-for V in (Vtr, VRepℤ₂, VRepℤ₃, VRepU₁, VfRepℤ₂, VTwistedVecℤ₄, VTwistedVecℤ₃, VRepCU₁, VRepSU₂, VfRepCU₁, VfRepSU₂, VfHubbard, Vfib, VRepA4, VfRepA4, VRepA4Twistedℤ₄, VIBM, VIBMRepA4)
-    V1, V2, V3, V4, V5 = V
-    for Vi in (V1, V2, V3, V4, V5)
-        @test TensorKit._allequal(leftunit, sectors(Vi))
-        @test TensorKit._allequal(rightunit, sectors(Vi))
-    end
-    @test dim(V1 ⊗ V2 ⊗ V3 ← (V4 ⊗ V5)') > 0
-    @test V1 ⊗ V2 ≾ (V3 ⊗ V4 ⊗ V5)' # wide blocks for QR
-    @test V1 ⊗ V2 ⊗ V3 ≿ (V4 ⊗ V5)' # tall blocks for isometries
-end
-
 # Spacelist selection
 # -------------------
+# the design considerations above are checked for all of these in `symmetries/spacelists.jl`
+full_spacelist() = (Vtr, VRepℤ₂, VRepℤ₃, VRepU₁, VfRepℤ₂, VTwistedVecℤ₄, VTwistedVecℤ₃, VRepCU₁, VRepSU₂, VfRepCU₁, VfRepSU₂, VfHubbard, Vfib, VRepA4, VfRepA4, VRepA4Twistedℤ₄, VIBM, VIBMRepA4)
+
 function default_spacelist(fast_tests::Bool)
     fast_tests && return (Vtr, VRepSU₂, VfHubbard, VRepA4Twistedℤ₄)
     if get(ENV, "CI", "false") == "true"
@@ -389,7 +381,7 @@ function default_spacelist(fast_tests::Bool)
         Sys.isapple()   && return (Vtr, VRepℤ₂, VRepCU₁, VfHubbard, VRepA4Twistedℤ₄, VIBMRepA4) # length 6
         return (Vtr, VRepℤ₃, VTwistedVecℤ₄, VRepSU₂, VfRepCU₁, VRepA4, VfRepA4) # length 7
     end
-    return (Vtr, VRepℤ₂, VRepℤ₃, VRepU₁, VfRepℤ₂, VTwistedVecℤ₄, VTwistedVecℤ₃, VRepCU₁, VRepSU₂, VfRepCU₁, VfRepSU₂, VfHubbard, Vfib, VRepA4, VfRepA4, VRepA4Twistedℤ₄, VIBM, VIBMRepA4)
+    return full_spacelist()
 end
 
 function factorization_spacelist(fast_tests::Bool)
@@ -400,7 +392,7 @@ function factorization_spacelist(fast_tests::Bool)
         Sys.isapple()   && return (Vtr, VRepℤ₂, VRepCU₁, VfHubbard, VRepA4Twistedℤ₄, VIBMRepA4) # length 6
         return (Vtr, VRepℤ₃, VTwistedVecℤ₄, VRepSU₂, VfRepCU₁, VRepA4, VfRepA4) # length 7
     end
-    return (Vtr, VRepℤ₂, VRepℤ₃, VRepU₁, VfRepℤ₂, VTwistedVecℤ₄, VTwistedVecℤ₃, VRepCU₁, VRepSU₂, VfRepCU₁, VfRepSU₂, VfHubbard, Vfib, VRepA4, VfRepA4, VRepA4Twistedℤ₄, VIBM, VIBMRepA4)
+    return full_spacelist()
 end
 
 function ad_spacelist(fast_tests::Bool)

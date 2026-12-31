@@ -49,9 +49,10 @@ fTs(::One, is_ci::Bool) = (Const,)
         end
         @timedtestset "planarcontract!" begin
             V1, V2, V3, V4, V5 = V
-            k1 = 3
-            k2 = 2
-            k3 = 3
+            # keep C small: the cost of finite differences scales quadratically with the tensor sizes
+            k1 = 2
+            k2 = 3
+            k3 = 2
             k′ = rand(0:(k1 + k2))
             pA = randcircshift(k′, k1 + k2 - k′, k1)
             ipA = _repartition(invperm(linearize(pA)), k′)
@@ -65,8 +66,8 @@ fTs(::One, is_ci::Bool) = (Const,)
             α_ = randn(T)
             β_ = randn(T)
 
-            A = randn(T, permute(V1 ⊗ V2 ⊗ V3 ← (V4 ⊗ V5)', ipA))
-            B = randn(T, permute((V4 ⊗ V5)' ← V1 ⊗ V2 ⊗ V3, ipB))
+            A = randn(T, permute(V1 ⊗ V2 ← (V3 ⊗ V4 ⊗ V5)', ipA))
+            B = randn(T, permute((V3 ⊗ V4 ⊗ V5)' ← V1 ⊗ V2, ipB))
             C = randn!(
                 TensorOperations.tensoralloc_contract(
                     T, A, pA, false, B, pB, false, pAB, Val(false)

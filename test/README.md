@@ -35,7 +35,7 @@ julia --project=test test/runtests.jl --jobs=4
 
 | Group | Contents |
 |-------|----------|
-| `symmetries` | Spaces and fusion trees |
+| `symmetries` | Spaces and fusion trees, checks on the test spaces from `setup.jl` |
 | `tensors` | Core tensor operations, factorizations, planar tensors, diagonal tensors |
 | `other` | Aqua code-quality checks, JET static analysis, bug-fix regressions |
 | `chainrules` | ChainRulesCore AD tests |
