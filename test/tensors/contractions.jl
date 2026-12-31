@@ -222,3 +222,60 @@ end
         end
     end
 end
+
+@timedtestset "tensortrace! / trace_permute! with adjoint source and destination" begin
+    using .TestSetup: Vtr, VRepU₁, VRepSU₂, VfRepSU₂
+    @testset for V in (Vtr, VRepU₁, VRepSU₂, VfRepSU₂)
+        V1, V2, V3, V4 = V[1], V[2], V[3], V[4]
+        α, β = 0.5 + 0.2im, 0.3 - 0.1im
+        for (dom, cod, p, q) in (
+                (V3 ⊗ V2, V1 ⊗ V2, ((1,), (3,)), ((2,), (4,))),
+                # non-square tensor (numout != numin) exercises adjoint index relabeling
+                (V4', V1 ⊗ V2 ⊗ V2', ((1,), (4,)), ((2,), (3,))),
+            )
+            A = randn(ComplexF64, cod ← dom)
+            pa = TensorKit.adjointtensorindices(A, p)
+            qa = TensorKit.adjointtensorindices(A, q)
+            Vdst = TensorOperations.tensoradd_structure(A, p, false)
+            Vdst_c = TensorOperations.tensoradd_structure(A, p, true)
+
+            # Plain source, plain and adjoint destinations
+            D0 = randn(ComplexF64, Vdst)
+            Dref = TensorOperations.tensortrace(A, p, q, false, α)
+            Dref_b = Dref + β * D0
+
+            D1 = copy(D0)
+            TensorOperations.tensortrace!(D1, A, p, q, false, α, β)
+            @test D1 ≈ Dref_b
+
+            D2 = copy(D0')
+            TensorKit.trace_permute!(D2', A, p, q, α, β)
+            @test D2' ≈ Dref_b
+
+            D3 = copy(D0')
+            TensorOperations.tensortrace!(D3', A, p, q, false, α, β)
+            @test D3' ≈ Dref_b
+
+            # Conjugated/adjoint source, plain and adjoint destinations
+            C0 = randn(ComplexF64, Vdst_c)
+            Cref = TensorOperations.tensortrace(copy(A'), pa, qa, false, α)
+            Cref_b = Cref + β * C0
+
+            C1 = copy(C0)
+            TensorOperations.tensortrace!(C1, A, p, q, true, α, β)
+            @test C1 ≈ Cref_b
+
+            C2 = copy(C0)
+            TensorKit.trace_permute!(C2, A', pa, qa, α, β)
+            @test C2 ≈ Cref_b
+
+            C3 = copy(C0')
+            TensorKit.trace_permute!(C3', A', pa, qa, α, β)
+            @test C3' ≈ Cref_b
+
+            C4 = copy(C0')
+            TensorOperations.tensortrace!(C4', A, p, q, true, α, β)
+            @test C4' ≈ Cref_b
+        end
+    end
+end

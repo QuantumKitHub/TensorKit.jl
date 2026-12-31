@@ -200,10 +200,38 @@ TO.tensorcost(t::AbstractTensorMap, i::Int) = dim(space(t, i))
 Return the updated `tdst`, which is the result of adding `α * tsrc` to `tdst` after permuting
 the indices of `tsrc` according to `(p₁, p₂)` and furthermore tracing the indices in `q₁` and `q₂`.
 """
+# Invariant: `(p, q)` index `space(tsrc)` on entry and `conjsrc ? space(tsrc′)' : space(tsrc′)` on return.
+@inline function _unwrap_trace_adjoints(
+        tdst::AbstractTensorMap, tsrc::AbstractTensorMap, p::Index2Tuple, q::Index2Tuple,
+        α, β
+    )
+    conjsrc = tsrc isa AdjointTensorMap
+    tsrc = conjsrc ? parent(tsrc) : tsrc
+    if tdst isa AdjointTensorMap
+        Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
+        p = adjointtensorindices(Vsrc, (p[2], p[1]))
+        q = adjointtensorindices(Vsrc, (q[2], q[1]))
+        return (parent(tdst), tsrc, p, q, !conjsrc, conj(α), conj(β))
+    else
+        return (tdst, tsrc, p, q, conjsrc, α, β)
+    end
+end
+
 function trace_permute!(
         tdst::AbstractTensorMap,
         tsrc::AbstractTensorMap, (p₁, p₂)::Index2Tuple, (q₁, q₂)::Index2Tuple,
         α::Number, β::Number, backend = TO.DefaultBackend()
+    )
+    tdst′, tsrc′, p′, q′, conjsrc, α′, β′ =
+        _unwrap_trace_adjoints(tdst, tsrc, (p₁, p₂), (q₁, q₂), α, β)
+    _trace_permute_impl!(tdst′, tsrc′, p′, q′, conjsrc, α′, β′, backend)
+    return tdst
+end
+
+function _trace_permute_impl!(
+        tdst::AbstractTensorMap,
+        tsrc::AbstractTensorMap, (p₁, p₂)::Index2Tuple, (q₁, q₂)::Index2Tuple,
+        conjsrc::Bool, α::Number, β::Number, backend
     )
     # some input checks
     S = check_spacetype(tdst, tsrc)
@@ -214,22 +242,24 @@ function trace_permute!(
     (N₃ = length(q₁)) == length(q₂) ||
         throw(IndexError("number of trace indices does not match"))
 
-    N₁, N₂ = length(p₁), length(p₂)
-
+    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
     @boundscheck begin
-        space(tdst) == select(space(tsrc), (p₁, p₂)) ||
-            throw(SpaceMismatch("trace: tsrc = $(codomain(tsrc))←$(domain(tsrc)),
+        space(tdst) == select(Vsrc, (p₁, p₂)) ||
+            throw(SpaceMismatch("trace: tsrc = $(codomain(Vsrc))←$(domain(Vsrc)),
                     tdst = $(codomain(tdst))←$(domain(tdst)), p₁ = $(p₁), p₂ = $(p₂)"))
-        all(i -> space(tsrc, q₁[i]) == dual(space(tsrc, q₂[i])), 1:N₃) ||
-            throw(SpaceMismatch("trace: tsrc = $(codomain(tsrc))←$(domain(tsrc)),
+        all(i -> Vsrc[q₁[i]] == dual(Vsrc[q₂[i]]), 1:N₃) ||
+            throw(SpaceMismatch("trace: tsrc = $(codomain(Vsrc))←$(domain(Vsrc)),
                     q₁ = $(q₁), q₂ = $(q₂)"))
     end
 
     @timeit_debug GLOBAL_TIMER "trace_permute!" begin
         if all(has_array_view, (tdst, tsrc))
-            TO.tensortrace!(tdst[], tsrc[], (p₁, p₂), (q₁, q₂), false, α, β, backend)
+            p_arr, q_arr = conjsrc ?
+                (adjointtensorindices(Vsrc, (p₁, p₂)), adjointtensorindices(Vsrc, (q₁, q₂))) :
+                ((p₁, p₂), (q₁, q₂))
+            TO.tensortrace!(tdst[], tsrc[], p_arr, q_arr, conjsrc, α, β, backend)
         else
-            _trace_permute!(FusionStyle(I), tdst, tsrc, (p₁, p₂), (q₁, q₂), α, β, backend)
+            _trace_permute!(FusionStyle(I), tdst, tsrc, (p₁, p₂), (q₁, q₂), conjsrc, α, β, backend)
         end
     end
 
@@ -238,13 +268,17 @@ end
 
 function _trace_permute!(
         ::UniqueFusion, tdst::AbstractTensorMap, tsrc::AbstractTensorMap,
-        (p₁, p₂), (q₁, q₂), α, β, backend
+        (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
     )
     scale!(tdst, β)
     r₁, r₂ = (p₁..., q₁...), (p₂..., q₂...)
     N₁, N₂ = length(p₁), length(p₂)
+    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
+    p′, q′ = conjsrc ?
+        (adjointtensorindices(Vsrc, (p₁, p₂)), adjointtensorindices(Vsrc, (q₁, q₂))) :
+        ((p₁, p₂), (q₁, q₂))
 
-    @timeit_debug GLOBAL_TIMER "dense: trace" for (f₁, f₂) in fusiontrees(tsrc)
+    @timeit_debug GLOBAL_TIMER "dense: trace" for (f₁, f₂) in fusiontrees(Vsrc)
         (f₁′, f₂′), coeff = permute((f₁, f₂), (r₁, r₂))
         f₁′′, g₁ = split(f₁′, N₁)
         f₂′′, g₂ = split(f₂′, N₂)
@@ -256,9 +290,9 @@ function _trace_permute!(
             end
         end
         C = tdst[f₁′′, f₂′′]
-        A = tsrc[f₁, f₂]
+        A = conjsrc ? tsrc[f₂, f₁] : tsrc[f₁, f₂]
         α′ = α * coeff
-        TO.tensortrace!(C, A, (p₁, p₂), (q₁, q₂), false, α′, One(), backend)
+        TO.tensortrace!(C, A, p′, q′, conjsrc, α′, One(), backend)
     end
 
     return tdst
@@ -266,13 +300,17 @@ end
 
 function _trace_permute!(
         ::FusionStyle, tdst::AbstractTensorMap, tsrc::AbstractTensorMap,
-        (p₁, p₂), (q₁, q₂), α, β, backend
+        (p₁, p₂), (q₁, q₂), conjsrc::Bool, α, β, backend
     )
     scale!(tdst, β)
     r₁, r₂ = (p₁..., q₁...), (p₂..., q₂...)
     N₁, N₂ = length(p₁), length(p₂)
+    Vsrc = conjsrc ? space(tsrc)' : space(tsrc)
+    p′, q′ = conjsrc ?
+        (adjointtensorindices(Vsrc, (p₁, p₂)), adjointtensorindices(Vsrc, (q₁, q₂))) :
+        ((p₁, p₂), (q₁, q₂))
 
-    for src in fusionblocks(tsrc)
+    for src in fusionblocks(Vsrc)
         dst, U = permute(src, (r₁, r₂))
         @timeit_debug GLOBAL_TIMER "dense: trace" for (i, (f₁, f₂)) in enumerate(fusiontrees(src))
             for (j, (f₁′, f₂′)) in enumerate(fusiontrees(dst))
@@ -288,9 +326,9 @@ function _trace_permute!(
                     end
                 end
                 C = tdst[f₁′′, f₂′′]
-                A = tsrc[f₁, f₂]
+                A = conjsrc ? tsrc[f₂, f₁] : tsrc[f₁, f₂]
                 α′ = α * coeff
-                TO.tensortrace!(C, A, (p₁, p₂), (q₁, q₂), false, α′, One(), backend)
+                TO.tensortrace!(C, A, p′, q′, conjsrc, α′, One(), backend)
             end
         end
     end
